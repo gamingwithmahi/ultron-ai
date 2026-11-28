@@ -18,6 +18,7 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 ## Local productivity foundation
 - Private SQLite task store with add, list, edit, complete/reopen, and delete operations.
 - Task priority (Low/Normal/High), searchable task list, and All/Pending/Completed filters.
+- Live task summary counts visible results, pending, completed, overdue, and pending high-priority tasks; overdue means a pending reminder strictly earlier than the current time.
 - Editing supports title, priority, and reminder rescheduling/removal.
 - Versioned additive database migration adds priority with a Normal default while preserving existing task rows.
 - Task titles are trimmed and validated (1–120 characters; control characters rejected).
