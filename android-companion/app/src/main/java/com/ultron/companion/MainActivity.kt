@@ -99,11 +99,12 @@ class MainActivity : Activity() {
             }
         }
         content.addView(command, match().apply { bottomMargin = dp(10) })
-        content.addView(actionButton(
-            "START VOICE ASSISTANT",
-            "Voice assistant",
-            "Push-to-talk, speech recognition and spoken replies are not implemented yet. Microphone access will be requested only when this feature is introduced and enabled by you."
-        ), match())
+        content.addView(Button(this).apply {
+            text = "START VOICE ASSISTANT"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, VoiceSessionActivity::class.java))
+            }
+        }, match())
 
         content.addView(sectionTitle("PERSONAL ASSISTANT MODULES"))
         AssistantModuleCatalog.modules.forEach { module ->
