@@ -337,8 +337,10 @@ class MainActivity : Activity() {
         }
         fun addTaskRows() {
             taskList.removeAllViews()
-            val tasks = TaskQueryPolicy.filter(store.list(), search.text.toString(), activeFilter)
-            summary.text = "${tasks.size} shown · ${store.list().count { !it.isCompleted }} pending · stored on this device"
+            val allTasks = store.list()
+            val tasks = TaskQueryPolicy.filter(allTasks, search.text.toString(), activeFilter)
+            val stats = TaskStatisticsPolicy.summarize(allTasks, System.currentTimeMillis())
+            summary.text = "${tasks.size} shown · ${stats.pending} pending · ${stats.completed} completed · ${stats.overdue} overdue · ${stats.highPriority} high priority · local only"
             if (tasks.isEmpty()) {
                 taskList.addView(TextView(this).apply {
                     text = if (search.text.isNotBlank()) "No matching tasks." else "No tasks in this filter. Add a task to get started."
