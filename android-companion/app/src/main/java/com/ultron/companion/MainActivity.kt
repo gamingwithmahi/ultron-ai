@@ -22,16 +22,19 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private var pendingCallNumber: String? = null
+    private var pendingDialNumber: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingCallNumber = savedInstanceState?.getString(STATE_PENDING_CALL)
+        pendingDialNumber = savedInstanceState?.getString(STATE_PENDING_DIAL)
         renderDashboard()
         handleDialIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_PENDING_CALL, pendingCallNumber)
+        outState.putString(STATE_PENDING_DIAL, pendingDialNumber)
         super.onSaveInstanceState(outState)
     }
 
@@ -123,7 +126,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Call assistant")
             .setMessage("The call module provides user-initiated dialing and Telecom call UI. Calls are never auto-answered.")
-            .setPositiveButton("OPEN DIALER") { _, _ -> showDialDialog() }
+            .setPositiveButton("OPEN DIALER") { _, _ -> showDialDialog(pendingDialNumber.orEmpty()) }
             .setNeutralButton("DEFAULT PHONE ROLE") { _, _ -> requestDialerRole() }
             .setNegativeButton("CLOSE", null)
             .show()
@@ -244,13 +247,13 @@ class MainActivity : Activity() {
     private fun handleDialIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_DIAL) {
             val dialString = intent.data?.schemeSpecificPart.orEmpty()
-            if (PhoneNumberPolicy.isValid(dialString)) showInfo("Dial request received", "A dial request was received. Open the Calls module to review and place it.")
+            if (PhoneNumberPolicy.isValid(dialString)) {\n                pendingDialNumber = dialString\n                showInfo("Dial request received", "The number is ready for review. Open the Calls module and tap Open Dialer to continue.")\n            }
         }
     }
 
     companion object {
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
-        private const val STATE_PENDING_CALL = "pending_call_number"
+        private const val STATE_PENDING_CALL = "pending_call_number"\n        private const val STATE_PENDING_DIAL = "pending_dial_number"
     }
 }
