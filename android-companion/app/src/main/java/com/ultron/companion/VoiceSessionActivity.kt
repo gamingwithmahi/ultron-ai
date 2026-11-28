@@ -257,24 +257,30 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             status.text = "Text-to-Speech engine is not ready."
             return
         }
+        if (recognizedCommand == VoiceCommand.UNKNOWN) {
+            status.text = "Recognize a supported command before requesting a spoken response."
+            return
+        }
         val locale = if (selectedLanguage == LANG_BENGALI) Locale("bn", "BD") else Locale.US
         val localVoice = engine.voices
             ?.filterNot { it.isNetworkConnectionRequired }
             ?.firstOrNull { it.locale.language == locale.language }
-            ?: engine.voices
-                ?.filterNot { it.isNetworkConnectionRequired }
-                ?.firstOrNull { it.locale.language == Locale.US.language }
         if (localVoice == null) {
-            status.text = "No matching offline voice is installed. Install a local voice in Android Text-to-Speech settings."
+            status.text = if (selectedLanguage == LANG_BENGALI) {
+                "No offline Bengali voice is installed. ULTRON will not switch to a network voice."
+            } else {
+                "No offline English voice is installed. Install a local voice in Android Text-to-Speech settings."
+            }
             return
         }
         engine.voice = localVoice
-        val message = if (selectedLanguage == LANG_BENGALI) {
-            "আমি আলট্রন। আপনার কমান্ড শনাক্ত করেছি। আপনার অনুমতি ছাড়া কোনো কাজ সম্পন্ন করব না।"
+        val message = VoiceResponsePolicy.response(recognizedCommand, selectedLanguage)
+        val resultCode = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ultron-command-response")
+        status.text = if (resultCode == TextToSpeech.SUCCESS) {
+            "Speaking the recognized result using an installed offline voice."
         } else {
-            "I am ULTRON. I recognized your command. I will not perform actions without your approval."
+            "The local speech engine could not start playback."
         }
-        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ultron-local-response")
     }
 
     override fun onInit(statusCode: Int) {
@@ -307,6 +313,11 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
                 status.text = "Microphone permission denied. Voice session remains off."
             }
         }
+    }
+
+    override fun onStop() {
+        stopRecognition()
+        super.onStop()
     }
 
     override fun onDestroy() {
