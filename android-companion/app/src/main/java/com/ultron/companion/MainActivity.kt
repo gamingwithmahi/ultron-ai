@@ -208,20 +208,70 @@ class MainActivity : Activity() {
     }
 
     private fun showAddTask(store: TaskStore, onSaved: () -> Unit) {
-        val input = EditText(this).apply { hint = "What needs to be done?"; setSingleLine(true); maxLines = 1 }
-        AlertDialog.Builder(this).setTitle("Add a task").setView(input)
+        val input = EditText(this).apply { hint = "What needs to be done?"; setSingleLine(true) }
+        var reminderAt: Long? = null
+        val reminderLabel = TextView(this).apply {
+            text = "No reminder selected"
+            setTextColor(0xFFB1C6D4.toInt())
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+        }
+        val reminderButton = Button(this).apply {
+            text = "CHOOSE REMINDER DATE & TIME"
+            setOnClickListener {
+                val now = Calendar.getInstance()
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    val selected = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                    }
+                    TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                        selected.set(Calendar.HOUR_OF_DAY, hour); selected.set(Calendar.MINUTE, minute)
+                        selected.set(Calendar.SECOND, 0); selected.set(Calendar.MILLISECOND, 0)
+                        val timestamp = selected.timeInMillis
+                        if (TaskReminderPolicy.isFuture(timestamp, System.currentTimeMillis())) {
+                            reminderAt = timestamp
+                            reminderLabel.text = "Reminder: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", timestamp)
+                        } else {
+                            reminderAt = null
+                            reminderLabel.text = "Selected time has passed. Choose a future time."
+                        }
+                    }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
+                }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(input, match()); addView(reminderButton, match()); addView(reminderLabel, match())
+        }
+        AlertDialog.Builder(this).setTitle("Add a task").setView(form)
             .setPositiveButton("SAVE") { _, _ ->
                 val title = TaskPolicy.normalizeTitle(input.text.toString())
-                if (title == null) showInfo("Invalid task", "Enter 1–${TaskPolicy.MAX_TITLE_LENGTH} characters without control characters.")
+                if (title == null) showInfo("Invalid task", "Enter 1–120 characters without control characters.")
                 else try {
-                    store.add(title)
+                    val id = store.add(title, reminderAt)
                     onSaved()
-                } catch (_: Exception) {
-                    showInfo("Could not save", "The task could not be saved locally. Please try again.")
-                }
+                    val due = reminderAt
+                    if (due != null) {
+                        if (TaskReminderScheduler.canPostNotifications(this)) {
+                            TaskReminderScheduler.schedule(this, id, title, due)
+                            showInfo("Task saved", "Reminder scheduled. Android may deliver this inexact alarm a little later than selected.")
+                        } else if (Build.VERSION.SDK_INT >= 33) {
+                            pendingReminderId = id; pendingReminderTitle = title; pendingReminderAt = due
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_PERMISSION)
+                        } else showInfo("Reminder unavailable", "Task saved without an active reminder because notifications are unavailable.")
+                    }
+                } catch (_: Exception) { showInfo("Could not save", "The task could not be saved locally. Please try again.") }
             }.setNegativeButton("CANCEL", null).show()
     }
 
+    private fun finishPendingReminderPermission(granted: Boolean) {
+        val id = pendingReminderId; val title = pendingReminderTitle; val due = pendingReminderAt
+        pendingReminderId = null; pendingReminderTitle = null; pendingReminderAt = null
+        if (id == null || title.isNullOrBlank() || due == null) return
+        if (granted && due > System.currentTimeMillis()) {
+            TaskReminderScheduler.schedule(this, id, title, due)
+            showInfo("Reminder enabled", "Notification permission granted. Reminder scheduled using Android's inexact alarm API.")
+        } else showInfo("Reminder not enabled", "Task remains saved locally, but notification permission was not granted or the selected time has passed.")
+    }
     private fun showNotificationControls() {
         val prefs = getSharedPreferences(NotificationIntelligence.PREFS, MODE_PRIVATE)
         val allowed = NotificationIntelligence.allowedPackages(prefs)
@@ -437,6 +487,10 @@ class MainActivity : Activity() {
     @Deprecated("Permission callback for the platform Activity API")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            finishPendingReminderPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            return
+        }
         if (requestCode == REQUEST_CALL_PERMISSION) {
             val requestedNumber = pendingCallNumber
             pendingCallNumber = null
