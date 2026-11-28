@@ -2,6 +2,8 @@ package com.ultron.companion
 
 import android.Manifest
 import android.app.Activity
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
@@ -19,16 +21,23 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.Calendar
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private var pendingCallNumber: String? = null
     private var pendingDialNumber: String? = null
+    private var pendingReminderId: Long? = null
+    private var pendingReminderTitle: String? = null
+    private var pendingReminderAt: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingCallNumber = savedInstanceState?.getString(STATE_PENDING_CALL)
         pendingDialNumber = savedInstanceState?.getString(STATE_PENDING_DIAL)
+        pendingReminderId = savedInstanceState?.getLong(STATE_PENDING_REMINDER_ID)?.takeIf { it > 0L }
+        pendingReminderTitle = savedInstanceState?.getString(STATE_PENDING_REMINDER_TITLE)
+        pendingReminderAt = savedInstanceState?.getLong(STATE_PENDING_REMINDER_AT)?.takeIf { it > 0L }
         renderDashboard()
         handleDialIntent(intent)
     }
@@ -36,6 +45,9 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_PENDING_CALL, pendingCallNumber)
         outState.putString(STATE_PENDING_DIAL, pendingDialNumber)
+        outState.putLong(STATE_PENDING_REMINDER_ID, pendingReminderId ?: -1L)
+        outState.putString(STATE_PENDING_REMINDER_TITLE, pendingReminderTitle)
+        outState.putLong(STATE_PENDING_REMINDER_AT, pendingReminderAt ?: -1L)
         super.onSaveInstanceState(outState)
     }
 
@@ -470,7 +482,11 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
+        private const val REQUEST_NOTIFICATION_PERMISSION = 702
         private const val STATE_PENDING_CALL = "pending_call_number"
         private const val STATE_PENDING_DIAL = "pending_dial_number"
+        private const val STATE_PENDING_REMINDER_ID = "pending_reminder_id"
+        private const val STATE_PENDING_REMINDER_TITLE = "pending_reminder_title"
+        private const val STATE_PENDING_REMINDER_AT = "pending_reminder_at"
     }
 }
