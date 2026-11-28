@@ -71,6 +71,7 @@ async function fetchGoogleJson(url,accessToken){
  return data;
 }
 async function collectBriefingService(service){
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return{connected:false,items:[],disabled:true,error:"Google Workspace read access is disabled in Privacy Controls"};
  try{
   if(service==="gmail"){
    const accessToken=await googleAccessToken("gmail");
@@ -123,6 +124,7 @@ app.get("/api/workspace/command-plan",auth,googleOAuthLimiter,async(q,r)=>{
 });
 
 app.get("/api/integrations/google/gmail/messages",auth,googleOAuthLimiter,async(_q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Google Workspace read access is disabled in Privacy Controls",code:"PRIVACY_ACCESS_DISABLED"});
  if(!pool)return r.status(503).json({error:"PostgreSQL is required"});
  try{
   const accessToken=await googleAccessToken("gmail");
@@ -141,6 +143,7 @@ app.get("/api/integrations/google/gmail/messages",auth,googleOAuthLimiter,async(
  }catch(error){r.status(error.name==="TimeoutError"?504:502).json({error:error.name==="TimeoutError"?"Gmail request timed out":"Unable to read Gmail"})}
 });
 app.get("/api/integrations/google/calendar/events",auth,googleOAuthLimiter,async(_q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Google Workspace read access is disabled in Privacy Controls",code:"PRIVACY_ACCESS_DISABLED"});
  if(!pool)return r.status(503).json({error:"PostgreSQL is required"});
  try{
   const accessToken=await googleAccessToken("calendar");
@@ -160,7 +163,8 @@ app.get("/api/integrations/google/status",auth,async(_q,r)=>{
  r.set("Cache-Control","no-store");
  r.json({configured,storageReady:true,connections:result.rows,message:configured?"Google OAuth is ready":"Add Google OAuth secrets to the hosting environment"});
 });
-app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
+app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
  const service=q.params.service;
  if(!["gmail","calendar"].includes(service))return r.status(404).send("Unknown Google service");
  if(!pool)return r.status(503).send("Google connection requires PostgreSQL.");
@@ -317,6 +321,7 @@ app.get("/api/memory/search",auth,(q,r)=>{
  r.set("Cache-Control","no-store");r.json(result);
 });
 app.post("/api/memory",auth,checkCsrf,async(q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).memoryStorageEnabled)return r.status(403).json({error:"New memory storage is disabled in Privacy Controls",code:"PRIVACY_MEMORY_STORAGE_DISABLED"});
  const validated=memoryRecords.validateMemoryInput(q.body||{});
  if(validated.error)return r.status(400).json({error:validated.error});
  const now=new Date().toISOString(),item={id:crypto.randomUUID(),...validated.value,createdAt:now,updatedAt:now,createdBy:"operator"};
@@ -352,7 +357,9 @@ app.delete("/api/memory/:id",auth,checkCsrf,async(q,r)=>{
 });
 app.get("/api/audit",auth,(q,r)=>r.json({events:store.audit.slice(0,Math.min(Math.max(Number(q.query.limit)||50,1),100))}));
 app.get("/api/system/configuration",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({configuration:buildConfigurationReport(process.env)});});
-app.get("/api/privacy/settings",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({settings:privacyPolicy.normalizePrivacySettings(store.privacySettings)});});\napp.put("/api/privacy/settings",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{const result=privacyPolicy.validatePrivacySettings(q.body&&q.body.settings);if(result.error)return r.status(400).json({error:result.error,code:"INVALID_PRIVACY_SETTINGS"});const previous=store.privacySettings;store.privacySettings=result.value;audit("privacy.settings_updated","Operator updated privacy and data-access controls");try{await persist()}catch(error){store.privacySettings=previous;store.audit.shift();throw error}r.set("Cache-Control","no-store");r.json({ok:true,settings:store.privacySettings});});\napp.get("/api/security/center",auth,async(_q,r)=>{
+app.get("/api/privacy/settings",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({settings:privacyPolicy.normalizePrivacySettings(store.privacySettings)});});
+app.put("/api/privacy/settings",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{const result=privacyPolicy.validatePrivacySettings(q.body&&q.body.settings);if(result.error)return r.status(400).json({error:result.error,code:"INVALID_PRIVACY_SETTINGS"});const previous=store.privacySettings;store.privacySettings=result.value;audit("privacy.settings_updated","Operator updated privacy and data-access controls");try{await persist()}catch(error){store.privacySettings=previous;store.audit.shift();throw error}r.set("Cache-Control","no-store");r.json({ok:true,settings:store.privacySettings});});
+app.get("/api/security/center",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired)audit("approval.expired","Approval expired: "+item.title);await persist()}
  const approvalQueue={pending:store.approvals.filter(x=>x.status==="pending").length,approved:store.approvals.filter(x=>x.status==="approved").length,rejected:store.approvals.filter(x=>x.status==="rejected").length,expired:store.approvals.filter(x=>x.status==="expired").length};
@@ -373,8 +380,9 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
  ];
  const secureMode=SECURE;const report=readiness.buildReadinessReport({checks,secureMode});r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode,readiness:report});
 });
-app.get("/api/export",auth,async(_q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).dataExportEnabled)return r.status(403).json({error:"Data export is disabled in Privacy Controls",code:"PRIVACY_EXPORT_DISABLED"});
- const backup={format:"ultron-backup",schemaVersion:1,exportedAt:new Date().toISOString(),data:{approvals:store.approvals,audit:store.audit,tasks:store.tasks,memories:store.memories,notifications:store.notifications,focusSessions:store.focusSessions,reminders:store.reminders,workflows:store.workflows}};
+app.get("/api/export",auth,async(_q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).dataExportEnabled)return r.status(403).json({error:"Data export is disabled in Privacy Controls",code:"PRIVACY_EXPORT_DISABLED"});
+ const backup={format:"ultron-backup",schemaVersion:1,exportedAt:new Date().toISOString(),data:{approvals:store.approvals,audit:store.audit,tasks:store.tasks,memories:store.memories,notifications:store.notifications,focusSessions:store.focusSessions,reminders:store.reminders,workflows:store.workflows,privacySettings:store.privacySettings}};
  const stamp=new Date().toISOString().replace(/[:.]/g,"-");
  r.set("Cache-Control","no-store");r.set("Content-Type","application/json; charset=utf-8");r.set("Content-Disposition",'attachment; filename="ultron-backup-'+stamp+'.json"');r.send(JSON.stringify(backup,null,2));
 });
@@ -382,7 +390,8 @@ app.get("/api/export",auth,async(_q,r)=>{\n if(!privacyPolicy.normalizePrivacySe
 app.get("/api/assistant/status",auth,(_q,r)=>{const provider=String(process.env.AI_PROVIDER||(process.env.GEMINI_API_KEY?"gemini":"openai")).toLowerCase();const model=provider==="gemini"?(process.env.GEMINI_MODEL||"gemini-3.8-flash"):(process.env.OPENAI_MODEL||"gpt-6.2-astra");const configured=provider==="gemini"?!!process.env.GEMINI_API_KEY:provider==="openai"?!!process.env.OPENAI_API_KEY:false;r.json({configured,provider,model,voiceConfigured:!!(String(process.env.ELEVENLABS_API_KEY||"").trim()&&String(process.env.ELEVENLABS_VOICE_ID||"").trim()),voiceApiKeyConfigured:!!String(process.env.ELEVENLABS_API_KEY||"").trim(),voiceIdConfigured:!!String(process.env.ELEVENLABS_VOICE_ID||"").trim(),toolsEnabled:false,conversationStorage:"client-session-only"});});
 app.get("/api/assistant/context-preview",auth,(q,r)=>{
  const query=String(q.query||"").slice(0,2000);
- const context=assistantContext.buildAssistantContext({messages:[{role:"user",content:query}],memories:store.memories,tasks:store.tasks,approvals:store.approvals});
+ const inputs=privacyPolicy.buildAssistantInputs({settings:store.privacySettings,messages:[{role:"user",content:query}],memories:store.memories,tasks:store.tasks,approvals:store.approvals});
+ const context=assistantContext.buildAssistantContext(inputs);
  const preview={...context.summary,relevantMemoryTitles:(store.memories||[]).filter(item=>context.retrievedMemoryIds.includes(item.id)).map(item=>String(item.title||item.category).slice(0,100)),activeTasks:(store.tasks||[]).filter(item=>["queued","in_progress"].includes(item.status)).length};
  r.set("Cache-Control","no-store");r.json({context:preview});
 });
@@ -398,7 +407,8 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  }
  catch(e){r.status(e.status||502).json({error:e.message||"Assistant provider unavailable"})}
 });
-app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).voiceFeaturesEnabled)return r.status(403).json({error:"Voice features are disabled in Privacy Controls",code:"PRIVACY_VOICE_DISABLED"});
+app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).voiceFeaturesEnabled)return r.status(403).json({error:"Voice features are disabled in Privacy Controls",code:"PRIVACY_VOICE_DISABLED"});
  const text=typeof (q.body&&q.body.text)==="string"?q.body.text.trim():"";
  if(!text||text.length>1500)return r.status(400).json({error:"Voice text must contain between 1 and 1500 characters."});
  try{
@@ -411,7 +421,10 @@ app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{\n if(!
  }catch(error){r.status(error.status||502).json({error:error.message||"Voice generation unavailable"});}
 });
 app.get("/api/status",(_q,r)=>r.json({status:"online",name:"ULTRON"}));
-app.get("/",(_q,r)=>r.sendFile(path.join(__dirname,"public","landing.html")));\napp.get("/admin",(_q,r)=>r.sendFile(path.join(__dirname,"public","index.html")));\napp.get("/admin/",(_q,r)=>r.redirect(308,"/admin"));\napp.use(express.static(path.join(__dirname,"public"),{extensions:["html"],maxAge:process.env.NODE_ENV==="production"?"1h":0,setHeaders(res,filePath){if(/\.(html|js|css)$/i.test(filePath))res.setHeader("Cache-Control","no-cache")}}));
+app.get("/",(_q,r)=>r.sendFile(path.join(__dirname,"public","landing.html")));
+app.get("/admin",(_q,r)=>r.sendFile(path.join(__dirname,"public","index.html")));
+app.get("/admin/",(_q,r)=>r.redirect(308,"/admin"));
+app.use(express.static(path.join(__dirname,"public"),{extensions:["html"],maxAge:process.env.NODE_ENV==="production"?"1h":0,setHeaders(res,filePath){if(/\.(html|js|css)$/i.test(filePath))res.setHeader("Cache-Control","no-cache")}}));
 app.use((q,r)=>q.path.startsWith("/api/")?r.status(404).json({error:"API route not found"}):r.status(404).type("text").send("Not found"));
 app.use((e,q,r,_n)=>{const status=httpSafety.errorStatus(e);console.error("Request error:",{method:q.method,path:q.path,status,errorName:String(e&&e.name||"Error").slice(0,80),errorCode:String(e&&e.code||"").slice(0,40)});if(r.headersSent)return; r.status(status).json({error:httpSafety.publicError(status)})});
 const productionConfigErrors=validateProductionEnvironment(process.env);
