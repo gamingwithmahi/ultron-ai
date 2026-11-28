@@ -188,7 +188,17 @@ class MainActivity : Activity() {
                         AlertDialog.Builder(this).setTitle("Update task status")
                             .setItems(labels) { _, which ->
                                 val item = tasks[which]
-                                store.setCompleted(item.id, !item.isCompleted)
+                                val completed = !item.isCompleted
+                                store.setCompleted(item.id, completed)
+                                if (completed) {
+                                    TaskReminderScheduler.cancel(this, item.id)
+                                } else {
+                                    item.dueAt?.takeIf { it > System.currentTimeMillis() }?.let { due ->
+                                        if (TaskReminderScheduler.canPostNotifications(this)) {
+                                            TaskReminderScheduler.schedule(this, item.id, item.title, due)
+                                        }
+                                    }
+                                }
                                 renderTasks()
                             }.setNegativeButton("CANCEL", null).show()
                     }
@@ -197,6 +207,7 @@ class MainActivity : Activity() {
                     if (tasks.isEmpty()) showInfo("No tasks", "There are no tasks to delete.")
                     else AlertDialog.Builder(this).setTitle("Delete task")
                         .setItems(tasks.map { it.title }.toTypedArray()) { _, which ->
+                            TaskReminderScheduler.cancel(this, tasks[which].id)
                             store.delete(tasks[which].id)
                             renderTasks()
                         }.setNegativeButton("CANCEL", null).show()
