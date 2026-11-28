@@ -18,6 +18,13 @@ class VoiceResponsePolicyTest {
         )
     }
 
+    @Test fun taskCreationResponseRequiresReviewAndSave() {
+        assertEquals(
+            "কাজের তথ্য বুঝেছি। যাচাই করে Execute চাপুন, তারপর Save করলে কাজটি তৈরি হবে।",
+            VoiceResponsePolicy.response(VoiceCommand.CREATE_TASK, "bn")
+        )
+    }
+
     @Test fun unknownCommandNeverClaimsActionWasTaken() {
         assertEquals("দুঃখিত, এই কমান্ডটি সমর্থিত নয়।", VoiceResponsePolicy.response(VoiceCommand.UNKNOWN, "bn"))
     }
