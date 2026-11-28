@@ -88,11 +88,12 @@ $("privacy-settings-form").addEventListener("submit",async event=>{
 $("privacy-export").addEventListener("click",()=>{if(!privacySettings.dataExportEnabled){toast("ENABLE DATA EXPORT IN PRIVACY CONTROLS FIRST");return}window.location.assign("/api/export")});
 $("privacy-clear-chat").addEventListener("click",()=>{chatMessages=[];renderChat();toast("CURRENT CHAT CLEARED FROM THIS PAGE")});
 async function loadSecurityCenter(){
- const root=$("security-posture");if(!root)return;
+ const root=$("security-posture"),matrixRoot=$("security-capability-matrix");if(!root)return;
  try{
-  const data=await api("/api/security/center"),q=data.approvalQueue,c=data.controls;
+  const [data,policyData]=await Promise.all([api("/api/security/center"),api("/api/security/capabilities")]),q=data.approvalQueue,c=data.controls,matrix=policyData.matrix;
   root.innerHTML='<div class="security-live-grid"><div><b>'+q.pending+'</b><small>PENDING</small></div><div><b>'+q.approved+'</b><small>APPROVED</small></div><div><b>'+q.rejected+'</b><small>REJECTED</small></div><div><b>'+q.expired+'</b><small>EXPIRED</small></div></div><div class="security-live-lines"><p><span>Session protection</span><b>'+escapeHtml(c.passwordHash.toUpperCase())+'</b></p><p><span>CSRF protection</span><b>'+escapeHtml(c.csrf.toUpperCase())+'</b></p><p><span>External write executor</span><b>DISABLED</b></p><p><span>Trading mode</span><b>SIMULATION ONLY</b></p><p><span>Approval expiry</span><b>'+data.approvalTtlHours+' HOURS</b></p></div>';
- }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
+  if(matrixRoot)matrixRoot.innerHTML='<div class="security-policy-summary"><span>POLICY '+escapeHtml(matrix.policyVersion)+'</span><span>DEFAULT: DENY</span><span>EXTERNAL EXECUTION: OFF</span></div>'+matrix.capabilities.map(item=>'<div class="security-capability-row"><div><b>'+escapeHtml(item.label)+'</b><small>'+escapeHtml(item.id)+' · '+escapeHtml(item.reason)+'</small></div><span class="security-capability-state '+(item.allowed?'allowed':'blocked')+'">'+(item.allowed?'AVAILABLE':'BLOCKED')+'</span></div>').join('');
+ }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';if(matrixRoot)matrixRoot.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 async function loadAudit(){
  try{
