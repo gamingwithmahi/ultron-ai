@@ -10,6 +10,7 @@ enum class VoiceCommand {
     OPEN_DEVICE_SETTINGS,
     SHOW_PRIVACY,
     HELP,
+    CREATE_TASK,
     UNKNOWN
 }
 
@@ -26,6 +27,7 @@ object VoiceCommandPolicy {
     }
 
     fun classify(input: String): VoiceCommand {
+        if (TaskVoiceIntentPolicy.parse(input) != null) return VoiceCommand.CREATE_TASK
         val normalized = input.trim()
             .lowercase()
             .replace(Regex("\\s+"), " ")
