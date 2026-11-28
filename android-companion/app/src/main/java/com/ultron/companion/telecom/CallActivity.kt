@@ -1,6 +1,11 @@
 package com.ultron.companion.telecom
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.telecom.Call
 import android.view.Gravity
@@ -9,6 +14,29 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class CallActivity : Activity() {
+    private val callStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == UltronInCallService.ACTION_CALL_STATE_CHANGED) render()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(UltronInCallService.ACTION_CALL_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(callStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(callStateReceiver, filter)
+        }
+        render()
+    }
+
+    override fun onStop() {
+        unregisterReceiver(callStateReceiver)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
@@ -34,6 +62,20 @@ class CallActivity : Activity() {
         root.addView(TextView(this).apply {
             text = number; textSize = 24f; setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER; setPadding(0, 24, 0, 24)
+        })
+        root.addView(TextView(this).apply {
+            text = when (call?.state) {
+                Call.STATE_RINGING -> "Ringing"
+                Call.STATE_DIALING -> "Dialing"
+                Call.STATE_CONNECTING -> "Connecting"
+                Call.STATE_ACTIVE -> "Connected"
+                Call.STATE_HOLDING -> "On hold"
+                Call.STATE_DISCONNECTING -> "Ending call"
+                Call.STATE_DISCONNECTED -> "Call ended"
+                else -> "Call state unavailable"
+            }
+            textSize = 14f; setTextColor(0xFF9AD9E8.toInt())
+            gravity = Gravity.CENTER; setPadding(0, 8, 0, 20)
         })
         if (incoming) {
             root.addView(Button(this).apply { text = "ANSWER"; setOnClickListener { UltronInCallService.answer(); render() } })
