@@ -2,8 +2,8 @@ package com.ultron.companion
 
 /**
  * Deterministic, local-only voice/text command classification.
- * This layer never executes Android actions. A later executor must apply capability,
- * permission and confirmation checks before invoking any platform API.
+ * This layer only classifies text. The Activity-level router separately applies
+ * an explicit user confirmation before opening one of the allowlisted destinations.
  */
 enum class VoiceCommand {
     SHOW_TASKS,
