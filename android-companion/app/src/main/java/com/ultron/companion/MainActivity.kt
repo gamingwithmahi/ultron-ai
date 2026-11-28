@@ -186,10 +186,7 @@ class MainActivity : Activity() {
                 android.provider.Settings.ACTION_SETTINGS,
                 "System settings"
             )
-            VoiceCommand.SHOW_PRIVACY -> showInfo(
-                "ULTRON Privacy",
-                "Voice is push-to-talk only. Recognition uses the on-device service when available. Unknown commands are ignored. Messages, calls, payments and trades are not triggered by this command engine."
-            )
+            VoiceCommand.SHOW_PRIVACY -> startActivity(Intent(this, PrivacyCenterActivity::class.java))
             VoiceCommand.HELP -> showInfo(
                 "Supported commands",
                 "English: show tasks, open settings, privacy, help.\nবাংলা: আমার কাজ, কাজ দেখাও, সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
