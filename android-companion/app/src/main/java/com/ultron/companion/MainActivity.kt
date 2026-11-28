@@ -113,6 +113,12 @@ class MainActivity : Activity() {
                 startActivity(Intent(this@MainActivity, VoiceSessionActivity::class.java))
             }
         }, match())
+        content.addView(Button(this).apply {
+            text = "OPEN LOCAL MEMORY"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, MemoryCenterActivity::class.java))
+            }
+        }, match())
 
         content.addView(sectionTitle("PERSONAL ASSISTANT MODULES"))
         AssistantModuleCatalog.modules.forEach { module ->
@@ -180,6 +186,7 @@ class MainActivity : Activity() {
     }
 
     private fun executeAssistantCommand(command: VoiceCommand) {
+        LocalMemoryStore(this).recordApprovedCommand(command)
         when (command) {
             VoiceCommand.SHOW_TASKS -> showProductivityTasks()
             VoiceCommand.OPEN_DEVICE_SETTINGS -> openSystemSettings(
