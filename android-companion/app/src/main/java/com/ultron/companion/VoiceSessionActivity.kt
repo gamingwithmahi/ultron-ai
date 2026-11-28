@@ -261,9 +261,15 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         result.text = when (command) {
             VoiceCommand.CREATE_TASK -> {
                 val dueText = task?.dueAt?.let {
-                    "\\nReminder preview: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", it)
-                } ?: "\\nNo reminder selected."
-                "Task preview: ${task?.title}$dueText\\nTap Execute to review. The task is not saved yet."
+                    android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", it).toString()
+                }
+                if (selectedLanguage == LANG_BENGALI) {
+                    "কাজ: ${task?.title}\\n" + (dueText?.let { "রিমাইন্ডার: $it" } ?: "রিমাইন্ডার নির্ধারিত নেই।") +
+                        "\\nপর্যালোচনা করতে Execute চাপুন। Save না করা পর্যন্ত কাজটি তৈরি হবে না।"
+                } else {
+                    "Task preview: ${task?.title}\\n" + (dueText?.let { "Reminder: $it" } ?: "No reminder selected.") +
+                        "\\nTap Execute to review. The task is not saved yet."
+                }
             }
             VoiceCommand.SHOW_TASKS -> "Recognized: SHOW TASKS. Tap Execute to open the local task manager."
             VoiceCommand.OPEN_DEVICE_SETTINGS -> "Recognized: OPEN DEVICE SETTINGS. Tap Execute to open Android system settings."
