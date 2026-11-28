@@ -24,9 +24,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingCallNumber = savedInstanceState?.getString(STATE_PENDING_CALL)
         render()
         handleDialIntent(intent)
         requestNotificationPermissionIfNeeded()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_CALL, pendingCallNumber)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -84,7 +90,7 @@ class MainActivity : Activity() {
             text = "CHECK CALL PERMISSIONS"
             setOnClickListener { requestCallPermission() }
         }, match())
-        root.addView(label("Calls are not auto-answered in this initial build. Emergency calls always use the system dialer.", 12f, 0xFF8FA9B8.toInt()).apply {
+        root.addView(label("Calls are never auto-answered. Emergency calls are handled by Android/system telephony.", 12f, 0xFF8FA9B8.toInt()).apply {
             setPadding(0, 24, 0, 0)
         })
         setContentView(root)
@@ -118,7 +124,9 @@ class MainActivity : Activity() {
     }
 
     private fun requestCallPermission() {
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            status.text = "CALL_PHONE permission is already granted."
+        } else {
             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQUEST_CALL_PERMISSION)
         }
     }
@@ -133,6 +141,8 @@ class MainActivity : Activity() {
                 placeCall(requestedNumber)
             } else if (!requestedNumber.isNullOrBlank()) {
                 status.text = "Call permission denied. No call was placed."
+            } else if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                status.text = "CALL_PHONE permission granted."
             }
         }
     }
@@ -140,6 +150,10 @@ class MainActivity : Activity() {
     private fun placeCall(raw: String) {
         val value = raw.trim()
         if (value.isBlank()) { number.error = "Enter a phone number"; return }
+        if (value.length > MAX_NUMBER_LENGTH || !PHONE_NUMBER_PATTERN.matches(value)) {
+            number.error = "Use a valid phone number (digits and + * # only)"
+            return
+        }
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             pendingCallNumber = value
             requestCallPermission()
@@ -156,7 +170,12 @@ class MainActivity : Activity() {
     }
 
     private fun handleDialIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_DIAL) number.setText(intent.data?.schemeSpecificPart.orEmpty())
+        if (intent?.action == Intent.ACTION_DIAL) {
+            val dialString = intent.data?.schemeSpecificPart.orEmpty()
+            if (dialString.length <= MAX_NUMBER_LENGTH && PHONE_NUMBER_PATTERN.matches(dialString)) {
+                number.setText(dialString)
+            }
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -169,5 +188,8 @@ class MainActivity : Activity() {
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATIONS = 702
+        private const val STATE_PENDING_CALL = "pending_call_number"
+        private const val MAX_NUMBER_LENGTH = 40
+        private val PHONE_NUMBER_PATTERN = Regex("[+0-9*#().,; -]+")
     }
 }
