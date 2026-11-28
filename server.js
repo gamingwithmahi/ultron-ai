@@ -180,11 +180,12 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
  const code=typeof q.query.code==="string"?q.query.code:"";
  const cookie=cookies(q).ultron_google_oauth;
  r.clearCookie("ultron_google_oauth",{httpOnly:true,secure:SECURE,sameSite:"Lax",path:"/api/integrations/google/callback"});
- if(q.query.error)return r.redirect(302,"/?google=denied");
+ if(q.query.error)return r.redirect(302,"/admin?google=denied");
  if(!pool||!state||!cookie||!equal(state,cookie))return r.redirect(302,"/admin?google=invalid_state");
  const stateResult=await pool.query("DELETE FROM ultron_google_oauth_states WHERE state_hash=$1 AND expires_at>NOW() RETURNING service",[googleStateHash(state)]);
- if(!stateResult.rowCount)return r.redirect(302,"/?google=expired_state");
+ if(!stateResult.rowCount)return r.redirect(302,"/admin?google=expired_state");
  const service=stateResult.rows[0].service;
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.redirect(302,"/admin?google=privacy_disabled");
  try{
   if(!code||code.length>4096)throw new Error("Invalid Google authorization code");
   const token=await googleOAuth.exchangeCode(code,service);
