@@ -21,6 +21,7 @@ const notificationIntel=require("./lib/notification-intelligence");
 const focusEngine=require("./lib/focus-sessions");
 const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
+const readiness=require("./lib/readiness");
 const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
@@ -367,7 +368,7 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
   {id:"worker",label:"Background job worker",status:pool?"active":"postgres_required",detail:pool?"PostgreSQL-backed worker processes allowlisted internal maintenance jobs":"Configure PostgreSQL to enable durable background jobs"},
   {id:"execution",label:"External action execution",status:"disabled",detail:"Approval records do not execute external actions"}
  ];
- r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode:true});
+ const secureMode=SECURE;const report=readiness.buildReadinessReport({checks,secureMode});r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode,readiness:report});
 });
 app.get("/api/export",auth,async(_q,r)=>{
  const backup={format:"ultron-backup",schemaVersion:1,exportedAt:new Date().toISOString(),data:{approvals:store.approvals,audit:store.audit,tasks:store.tasks,memories:store.memories,notifications:store.notifications,focusSessions:store.focusSessions,reminders:store.reminders,workflows:store.workflows}};
