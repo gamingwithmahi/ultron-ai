@@ -69,7 +69,8 @@ class CallActivity : Activity() {
         val state = call?.state
         val incoming = state == Call.STATE_RINGING
         val policyState = state.toUltronCallState()
-        val audioControlsAvailable = CallUiPolicy.canControlAudio(policyState)
+        val audioState = UltronInCallService.currentAudioState
+        val audioControlsAvailable = CallUiPolicy.canControlAudio(policyState, audioState != null)
         val canEnd = CallUiPolicy.canEndCall(policyState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -77,7 +78,7 @@ class CallActivity : Activity() {
             setPadding(28, 40, 28, 40)
             setBackgroundColor(0xFF07111D.toInt())
         }
-        val number = call?.details?.handle?.schemeSpecificPart ?: "No active call"
+        val number = call?.details?.handle?.schemeSpecificPart ?: "Call service not connected"
         root.addView(TextView(this).apply {
             text = if (incoming) "INCOMING CALL" else "ULTRON CALL"
             textSize = 20f
@@ -100,7 +101,7 @@ class CallActivity : Activity() {
                 Call.STATE_HOLDING -> "On hold"
                 Call.STATE_DISCONNECTING -> "Ending call"
                 Call.STATE_DISCONNECTED -> "Call ended"
-                else -> "Call state unavailable"
+                else -> if (call == null) "No active call session" else "Call state unavailable"
             }
             textSize = 14f
             setTextColor(0xFF9AD9E8.toInt())
@@ -108,7 +109,19 @@ class CallActivity : Activity() {
             setPadding(0, 8, 0, 16)
         })
 
-        if (incoming) {
+        if (call == null) {
+            root.addView(TextView(this).apply {
+                text = "Open the phone app or wait for Android Telecom to connect ULTRON. Call controls are disabled until a valid call session is available."
+                textSize = 13f
+                setTextColor(0xFF8FA9B8.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, 8, 0, 16)
+            })
+            root.addView(Button(this).apply {
+                text = "CLOSE"
+                setOnClickListener { finish() }
+            })
+        } else if (incoming) {
             root.addView(Button(this).apply {
                 text = "ANSWER"
                 setOnClickListener { UltronInCallService.answer(); render() }
@@ -118,7 +131,7 @@ class CallActivity : Activity() {
                 setOnClickListener { UltronInCallService.reject(); finish() }
             })
         } else if (audioControlsAvailable) {
-            val audio = UltronInCallService.currentAudioState
+            val audio = audioState
             root.addView(TextView(this).apply {
                 text = if (audio?.isMuted == true) "Microphone: muted" else "Microphone: on"
                 textSize = 13f
