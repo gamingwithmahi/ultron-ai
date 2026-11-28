@@ -93,9 +93,7 @@ class TaskStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
 
     fun update(id: Long, title: String, dueAt: Long?, priority: Int): Boolean {
         val safeTitle = requireNotNull(TaskPolicy.normalizeTitle(title)) { "Invalid task title" }
-        require(dueAt == null || TaskReminderPolicy.isFuture(dueAt, System.currentTimeMillis())) {
-            "Reminder time must be in the future"
-        }
+        // Existing overdue dates are valid task history; the UI only permits selecting new future reminders.
         require(TaskPriority.isValid(priority)) { "Invalid task priority" }
         val values = ContentValues().apply {
             put("title", safeTitle)
