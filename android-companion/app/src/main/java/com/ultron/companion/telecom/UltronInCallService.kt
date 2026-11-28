@@ -51,6 +51,7 @@ class UltronInCallService : InCallService() {
             activeCall = null
             currentAudioState = null
         }
+        getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
         super.onDestroy()
     }
 
@@ -99,7 +100,8 @@ class UltronInCallService : InCallService() {
             .setContentText("ULTRON Companion")
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setOngoing(incoming)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(content)
             .setAutoCancel(false)
 
