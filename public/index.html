@@ -183,9 +183,10 @@
           <form id="memory-search-form" class="memory-search-bar">
             <label>SEARCH MEMORY<input id="memory-search" type="search" maxlength="160" placeholder="Search notes, projects, decisions..."></label>
             <label>CATEGORY<select id="memory-filter"><option value="all">All categories</option><option value="preference">Preference</option><option value="project">Project</option><option value="fact">Fact</option><option value="reminder">Reminder</option></select></label>
-            <label class="memory-pinned-filter"><input id="memory-pinned-only" type="checkbox"> PINNED ONLY</label><button class="secondary-button" type="submit">⌕ SEARCH</button>
+            <label class="memory-pinned-filter"><input id="memory-pinned-only" type="checkbox"> PINNED ONLY</label><label class="memory-pinned-filter"><input id="memory-show-archived" type="checkbox"> SHOW ARCHIVED</label><button class="secondary-button" type="submit">⌕ SEARCH</button><button class="secondary-button" id="memory-duplicates" type="button">FIND DUPLICATES</button>
           </form>
           <div class="memory-search-summary" id="memory-search-summary">Search titles, notes, context and tags. <span id="memory-stats"></span></div>
+          <div id="memory-duplicates-list" class="workspace-list" hidden></div>
           <div id="memory-list" class="workspace-list"><div class="empty-state">Sign in to load saved memories.</div></div>
           <small class="workspace-note">Memories are stored in your ULTRON database. You can delete individual records at any time.</small>
         </article>
