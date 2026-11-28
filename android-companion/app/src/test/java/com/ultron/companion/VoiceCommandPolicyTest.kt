@@ -21,6 +21,19 @@ class VoiceCommandPolicyTest {
         assertEquals(VoiceCommand.SHOW_PRIVACY, VoiceCommandPolicy.classify("গোপনীয়তা সেটিংস"))
     }
 
+    @Test fun recognizesSafeTaskCreationPhrases() {
+        assertEquals(VoiceCommand.CREATE_TASK, VoiceCommandPolicy.classify("add task buy milk"))
+        assertEquals(VoiceCommand.CREATE_TASK, VoiceCommandPolicy.classify("নতুন কাজ পানি খাওয়া"))
+        assertEquals(VoiceCommand.CREATE_TASK, VoiceCommandPolicy.classify("remind me to take medicine tomorrow at 9 am"))
+        assertEquals(VoiceCommand.CREATE_TASK, VoiceCommandPolicy.classify("আগামীকাল সকাল ৯টায় পানি খাওয়া"))
+    }
+
+    @Test fun rejectsAmbiguousTaskPhrases() {
+        assertEquals(VoiceCommand.UNKNOWN, VoiceCommandPolicy.classify("add task"))
+        assertEquals(VoiceCommand.UNKNOWN, VoiceCommandPolicy.classify("remind me to take medicine tomorrow"))
+        assertEquals(VoiceCommand.UNKNOWN, VoiceCommandPolicy.classify("delete task all"))
+    }
+
     @Test fun recognizesHelpCommands() {
         assertEquals(VoiceCommand.HELP, VoiceCommandPolicy.classify("help"))
         assertEquals(VoiceCommand.HELP, VoiceCommandPolicy.classify("সাহায্য"))
