@@ -10,6 +10,8 @@ import android.telecom.Call
 import android.telecom.InCallService
 
 class UltronInCallService : InCallService() {
+    private val calls = linkedSetOf<Call>()
+
     override fun onCreate() {
         super.onCreate()
         activeService = this
@@ -18,27 +20,42 @@ class UltronInCallService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
-        activeCall = call
+        calls.add(call)
         call.registerCallback(callCallback)
+        selectActiveCall()
         showCallNotification(call)
     }
 
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callCallback)
-        if (activeCall === call) activeCall = null
-        getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+        calls.remove(call)
+        selectActiveCall()
+        if (calls.isEmpty()) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+        else activeCall?.let(::showCallNotification)
         super.onCallRemoved(call)
     }
 
     override fun onDestroy() {
-        if (activeService === this) activeService = null
+        calls.forEach { it.unregisterCallback(callCallback) }
+        calls.clear()
+        if (activeService === this) {
+            activeService = null
+            activeCall = null
+        }
         super.onDestroy()
+    }
+
+    private fun selectActiveCall() {
+        activeCall = calls.firstOrNull { it.state == Call.STATE_RINGING }
+            ?: calls.firstOrNull { it.state == Call.STATE_ACTIVE }
+            ?: calls.lastOrNull { it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_DISCONNECTING }
     }
 
     private val callCallback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
-            if (state == Call.STATE_DISCONNECTED) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
-            else showCallNotification(call)
+            selectActiveCall()
+            if (calls.isEmpty()) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+            else showCallNotification(activeCall ?: call)
         }
     }
 
@@ -55,10 +72,14 @@ class UltronInCallService : InCallService() {
     private fun showCallNotification(call: Call) {
         val handle = call.details.handle?.schemeSpecificPart ?: "Unknown caller"
         val incoming = call.state == Call.STATE_RINGING
-        val open = Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val content = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = Intent(this, CallActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val content = PendingIntent.getActivity(
+            this, CALL_NOTIFICATION_ID, open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = Notification.Builder(this, CALL_CHANNEL)
-        builder.setSmallIcon(android.R.drawable.sym_action_call)
+            .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
             .setContentText(handle)
             .setCategory(Notification.CATEGORY_CALL)
@@ -66,10 +87,11 @@ class UltronInCallService : InCallService() {
             .setOngoing(incoming)
             .setContentIntent(content)
             .setAutoCancel(false)
-        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 ||
-            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+        val manager = getSystemService(NotificationManager::class.java)
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()
         if (incoming && fullScreenAllowed) builder.setFullScreenIntent(content, true)
-        getSystemService(NotificationManager::class.java).notify(CALL_NOTIFICATION_ID, builder.build())
+        manager.notify(CALL_NOTIFICATION_ID, builder.build())
     }
 
     companion object {
@@ -77,9 +99,22 @@ class UltronInCallService : InCallService() {
             private set
         @Volatile var activeService: UltronInCallService? = null
             private set
-        fun answer() { activeCall?.takeIf { it.state == Call.STATE_RINGING }?.answer(0) }
-        fun reject() { activeCall?.takeIf { it.state == Call.STATE_RINGING }?.disconnect() }
-        fun end() { activeCall?.disconnect() }
+
+        fun answer() {
+            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.answer(0)
+        }
+
+        fun reject() {
+            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.reject(false, null)
+        }
+
+        fun end() {
+            activeCall?.takeIf {
+                it.state == Call.STATE_ACTIVE || it.state == Call.STATE_DIALING ||
+                    it.state == Call.STATE_CONNECTING || it.state == Call.STATE_HOLDING
+            }?.disconnect()
+        }
+
         private const val CALL_CHANNEL = "ultron_calls"
         private const val CALL_NOTIFICATION_ID = 4401
     }
