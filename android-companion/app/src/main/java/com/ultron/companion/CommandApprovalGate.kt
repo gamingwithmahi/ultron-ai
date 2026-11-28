@@ -24,8 +24,8 @@ object CommandApprovalGate {
 
     @Synchronized
     fun consume(token: String, command: VoiceCommand): Boolean {
-        val matches = token.isNotBlank() && token == pendingToken && command == pendingCommand &&
-            command != VoiceCommand.UNKNOWN
+        if (token.isBlank() || token != pendingToken) return false
+        val matches = command == pendingCommand && command != VoiceCommand.UNKNOWN
         pendingToken = null
         pendingCommand = null
         return matches
