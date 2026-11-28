@@ -56,6 +56,13 @@ async function loadDiagnostics(){
    const state=good?"good":warn?"warn":"bad";
    return '<article class="diagnostic-row"><div><b>'+escapeHtml(item.label)+'</b><small>'+escapeHtml(item.detail)+'</small></div><span class="diagnostic-state '+state+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>';
   }).join("");
+  if(data.readiness){
+   const panel=document.createElement("div");panel.className="diagnostic-readiness";
+   const heading=document.createElement("b");heading.textContent="CORE READINESS: "+data.readiness.score+"/"+data.readiness.maximum+" · "+data.readiness.status.toUpperCase();panel.appendChild(heading);
+   const note=document.createElement("small");note.textContent=data.readiness.passed+" / "+data.readiness.total+" core controls passed. This is not a penetration test.";panel.appendChild(note);
+   $("diagnostics-list").prepend(panel);
+   if(data.readiness.recommendations.length){const list=document.createElement("div");list.className="diagnostic-recommendations";const title=document.createElement("b");title.textContent="RECOMMENDED FIXES";list.appendChild(title);for(const item of data.readiness.recommendations){const p=document.createElement("p");p.textContent=item.priority.toUpperCase()+": "+item.message;list.appendChild(p)}$("diagnostics-list").appendChild(list)}
+  }
  }catch(error){$("diagnostics-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 async function loadSecurityCenter(){
