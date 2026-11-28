@@ -34,7 +34,8 @@ class CallUiPolicyTest {
     @Test
     fun audioControlsAreAvailableOnlyDuringAnActiveCall() {
         UltronCallState.values().forEach { state ->
-            assertEquals(state == UltronCallState.ACTIVE, CallUiPolicy.canControlAudio(state))
+            assertEquals(state == UltronCallState.ACTIVE, CallUiPolicy.canControlAudio(state, true))
+            assertEquals(false, CallUiPolicy.canControlAudio(state, false))
         }
     }
 
