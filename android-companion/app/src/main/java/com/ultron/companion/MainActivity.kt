@@ -203,29 +203,124 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
         }
-        fun openTaskActions(item: LocalTask) {
-            val actions = if (item.isCompleted) {
-                arrayOf("REOPEN TASK", "DELETE TASK")
-            } else {
-                arrayOf("MARK COMPLETE", "DELETE TASK")
+        fun editTask(item: LocalTask) {
+            val titleInput = EditText(this).apply {
+                setSingleLine(true)
+                setText(item.title)
+                setSelection(text.length)
             }
+            var selectedDueAt = item.dueAt
+            var selectedPriority = item.priority
+            val priorityButton = Button(this).apply {
+                text = "PRIORITY: ${TaskPriority.label(selectedPriority).uppercase()}"
+                setOnClickListener {
+                    val labels = arrayOf("LOW", "NORMAL", "HIGH")
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Choose task priority")
+                        .setSingleChoiceItems(labels, selectedPriority) { dialog, which ->
+                            selectedPriority = which
+                            text = "PRIORITY: ${TaskPriority.label(selectedPriority).uppercase()}"
+                            dialog.dismiss()
+                        }
+                        .setNegativeButton("CANCEL", null)
+                        .show()
+                }
+            }
+            val dueLabel = TextView(this).apply {
+                text = selectedDueAt?.let {
+                    "Reminder: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", it)
+                } ?: "No reminder selected"
+                setTextColor(0xFFB1C6D4.toInt())
+            }
+            val dueButton = Button(this).apply {
+                text = "CHANGE REMINDER DATE & TIME"
+                setOnClickListener {
+                    val now = Calendar.getInstance()
+                    DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                        val selected = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                        }
+                        TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                            selected.set(Calendar.HOUR_OF_DAY, hour); selected.set(Calendar.MINUTE, minute)
+                            selected.set(Calendar.SECOND, 0); selected.set(Calendar.MILLISECOND, 0)
+                            val timestamp = selected.timeInMillis
+                            if (TaskReminderPolicy.isFuture(timestamp, System.currentTimeMillis())) {
+                                selectedDueAt = timestamp
+                                dueLabel.text = "Reminder: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", timestamp)
+                            } else {
+                                showInfo("Invalid reminder", "Choose a future date and time.")
+                            }
+                        }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
+                    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+                }
+            }
+            val clearReminderButton = Button(this).apply {
+                text = "REMOVE REMINDER"
+                setOnClickListener {
+                    selectedDueAt = null
+                    dueLabel.text = "No reminder selected"
+                }
+            }
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                addView(titleInput, match())
+                addView(priorityButton, match())
+                addView(dueLabel, match())
+                addView(dueButton, match())
+                addView(clearReminderButton, match())
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Edit task")
+                .setView(form)
+                .setPositiveButton("SAVE CHANGES") { _, _ ->
+                    val safeTitle = TaskPolicy.normalizeTitle(titleInput.text.toString())
+                    if (safeTitle == null) {
+                        showInfo("Invalid title", "Enter 1–120 characters without control characters.")
+                    } else if (selectedDueAt != null && !TaskReminderPolicy.isFuture(selectedDueAt!!, System.currentTimeMillis())) {
+                        showInfo("Invalid reminder", "The reminder time has passed. Choose a future time or remove it.")
+                    } else try {
+                        if (store.update(item.id, safeTitle, selectedDueAt, selectedPriority)) {
+                            TaskReminderScheduler.cancel(this, item.id)
+                            if (!item.isCompleted && selectedDueAt != null) {
+                                if (TaskReminderScheduler.canPostNotifications(this)) {
+                                    TaskReminderScheduler.schedule(this, item.id, safeTitle, selectedDueAt!!)
+                                } else {
+                                    showInfo("Task updated", "Changes saved locally. Enable notifications to receive its reminder.")
+                                }
+                            }
+                            renderTasks()
+                        }
+                    } catch (_: Exception) {
+                        showInfo("Update failed", "The task could not be updated. Your existing task remains saved.")
+                    }
+                }
+                .setNegativeButton("CANCEL", null)
+                .show()
+        }
+        fun openTaskActions(item: LocalTask) {
+            val statusAction = if (item.isCompleted) "REOPEN TASK" else "MARK COMPLETE"
+            val actions = arrayOf("EDIT TASK", statusAction, "DELETE TASK")
             AlertDialog.Builder(this)
                 .setTitle(item.title)
                 .setItems(actions) { _, which ->
-                    if (which == 0) {
-                        val completed = !item.isCompleted
-                        store.setCompleted(item.id, completed)
-                        if (completed) {
-                            TaskReminderScheduler.cancel(this, item.id)
-                        } else {
-                            item.dueAt?.takeIf { it > System.currentTimeMillis() }?.let { due ->
-                                if (TaskReminderScheduler.canPostNotifications(this)) {
-                                    TaskReminderScheduler.schedule(this, item.id, item.title, due)
+                    when (which) {
+                        0 -> editTask(item)
+                        1 -> {
+                            val completed = !item.isCompleted
+                            store.setCompleted(item.id, completed)
+                            if (completed) {
+                                TaskReminderScheduler.cancel(this, item.id)
+                            } else {
+                                item.dueAt?.takeIf { it > System.currentTimeMillis() }?.let { due ->
+                                    if (TaskReminderScheduler.canPostNotifications(this)) {
+                                        TaskReminderScheduler.schedule(this, item.id, item.title, due)
+                                    }
                                 }
                             }
+                            renderTasks()
                         }
-                    } else {
-                        AlertDialog.Builder(this)
+                        2 -> AlertDialog.Builder(this)
                             .setTitle("Delete this task?")
                             .setMessage("This permanently removes the task from this device.")
                             .setPositiveButton("DELETE") { _, _ ->
@@ -235,9 +330,7 @@ class MainActivity : Activity() {
                             }
                             .setNegativeButton("CANCEL", null)
                             .show()
-                        return@setItems
                     }
-                    renderTasks()
                 }
                 .setNegativeButton("CANCEL", null)
                 .show()
@@ -258,7 +351,7 @@ class MainActivity : Activity() {
                         " · " + android.text.format.DateFormat.format("dd MMM, HH:mm", it)
                     }.orEmpty()
                     val row = Button(this).apply {
-                        text = (if (item.isCompleted) "✓  " else "○  ") + item.title + dueText
+                        text = (if (item.isCompleted) "✓  " else "○  ") + "[${TaskPriority.label(item.priority).uppercase()}] " + item.title + dueText
                         gravity = Gravity.START or Gravity.CENTER_VERTICAL
                         setOnClickListener { openTaskActions(item) }
                     }
