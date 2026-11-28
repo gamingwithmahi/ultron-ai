@@ -165,57 +165,131 @@ class MainActivity : Activity() {
 
     private fun showProductivityTasks() {
         val store = TaskStore(this)
-        fun renderTasks() {
-            val tasks = store.list()
-            val message = if (tasks.isEmpty()) {
-                "No tasks yet. Add your first task.\n\nTasks are stored only on this device."
+        var activeFilter = TaskQueryPolicy.FILTER_ALL
+        val search = EditText(this).apply {
+            hint = "Search tasks"
+            setSingleLine(true)
+            setTextColor(0xFFE8F7FF.toInt())
+            setHintTextColor(0xFF8BAFC2.toInt())
+        }
+        val summary = TextView(this).apply {
+            setTextColor(0xFFB1C6D4.toInt())
+            textSize = 12f
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val taskList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val listScroll = ScrollView(this).apply {
+            addView(taskList)
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320)
+            )
+        }
+        val filterButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val choices = listOf(
+                "ALL" to TaskQueryPolicy.FILTER_ALL,
+                "PENDING" to TaskQueryPolicy.FILTER_PENDING,
+                "COMPLETED" to TaskQueryPolicy.FILTER_COMPLETED
+            )
+            choices.forEach { (label, value) ->
+                addView(Button(this@MainActivity).apply {
+                    text = label
+                    setOnClickListener {
+                        activeFilter = value
+                        renderTasks()
+                    }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        }
+        fun openTaskActions(item: LocalTask) {
+            val actions = if (item.isCompleted) {
+                arrayOf("REOPEN TASK", "DELETE TASK")
             } else {
-                tasks.joinToString("\n") { item ->
-                    val mark = if (item.isCompleted) "✓" else "○"
-                    "$mark  ${item.title}"
-                } + "\n\nStored only on this device."
+                arrayOf("MARK COMPLETE", "DELETE TASK")
             }
             AlertDialog.Builder(this)
-                .setTitle("ULTRON Tasks · ${tasks.size}")
-                .setMessage(message)
-                .setPositiveButton("ADD TASK") { _, _ -> showAddTask(store) { renderTasks() } }
-                .setNeutralButton("COMPLETE / REOPEN") { _, _ ->
-                    if (tasks.isEmpty()) showInfo("No tasks", "Add a task first.")
-                    else {
-                        val labels = tasks.map { item ->
-                            (if (item.isCompleted) "REOPEN" else "COMPLETE") + " · " + item.title
-                        }.toTypedArray()
-                        AlertDialog.Builder(this).setTitle("Update task status")
-                            .setItems(labels) { _, which ->
-                                val item = tasks[which]
-                                val completed = !item.isCompleted
-                                store.setCompleted(item.id, completed)
-                                if (completed) {
-                                    TaskReminderScheduler.cancel(this, item.id)
-                                } else {
-                                    item.dueAt?.takeIf { it > System.currentTimeMillis() }?.let { due ->
-                                        if (TaskReminderScheduler.canPostNotifications(this)) {
-                                            TaskReminderScheduler.schedule(this, item.id, item.title, due)
-                                        }
-                                    }
+                .setTitle(item.title)
+                .setItems(actions) { _, which ->
+                    if (which == 0) {
+                        val completed = !item.isCompleted
+                        store.setCompleted(item.id, completed)
+                        if (completed) {
+                            TaskReminderScheduler.cancel(this, item.id)
+                        } else {
+                            item.dueAt?.takeIf { it > System.currentTimeMillis() }?.let { due ->
+                                if (TaskReminderScheduler.canPostNotifications(this)) {
+                                    TaskReminderScheduler.schedule(this, item.id, item.title, due)
                                 }
+                            }
+                        }
+                    } else {
+                        AlertDialog.Builder(this)
+                            .setTitle("Delete this task?")
+                            .setMessage("This permanently removes the task from this device.")
+                            .setPositiveButton("DELETE") { _, _ ->
+                                TaskReminderScheduler.cancel(this, item.id)
+                                store.delete(item.id)
                                 renderTasks()
-                            }.setNegativeButton("CANCEL", null).show()
+                            }
+                            .setNegativeButton("CANCEL", null)
+                            .show()
+                        return@setItems
                     }
+                    renderTasks()
                 }
-                .setNegativeButton("DELETE") { _, _ ->
-                    if (tasks.isEmpty()) showInfo("No tasks", "There are no tasks to delete.")
-                    else AlertDialog.Builder(this).setTitle("Delete task")
-                        .setItems(tasks.map { it.title }.toTypedArray()) { _, which ->
-                            TaskReminderScheduler.cancel(this, tasks[which].id)
-                            store.delete(tasks[which].id)
-                            renderTasks()
-                        }.setNegativeButton("CANCEL", null).show()
-                }
-                .setOnDismissListener { store.close() }
+                .setNegativeButton("CANCEL", null)
                 .show()
         }
+        fun addTaskRows() {
+            taskList.removeAllViews()
+            val tasks = TaskQueryPolicy.filter(store.list(), search.text.toString(), activeFilter)
+            summary.text = "${tasks.size} shown · ${store.list().count { !it.isCompleted }} pending · stored on this device"
+            if (tasks.isEmpty()) {
+                taskList.addView(TextView(this).apply {
+                    text = if (search.text.isNotBlank()) "No matching tasks." else "No tasks in this filter. Add a task to get started."
+                    setTextColor(0xFFB1C6D4.toInt())
+                    setPadding(dp(8), dp(20), dp(8), dp(20))
+                }, match())
+            } else {
+                tasks.forEach { item ->
+                    val dueText = item.dueAt?.let {
+                        " · " + android.text.format.DateFormat.format("dd MMM, HH:mm", it)
+                    }.orEmpty()
+                    val row = Button(this).apply {
+                        text = (if (item.isCompleted) "✓  " else "○  ") + item.title + dueText
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        setOnClickListener { openTaskActions(item) }
+                    }
+                    taskList.addView(row, match())
+                }
+            }
+        }
+        fun renderTasks() = addTaskRows()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(search, match())
+            addView(filterButtons, match())
+            addView(summary, match())
+            addView(listScroll, match())
+            addView(Button(this@MainActivity).apply {
+                text = "ADD NEW TASK"
+                setOnClickListener { showAddTask(store) { renderTasks() } }
+            }, match())
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderTasks() }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
         renderTasks()
+        AlertDialog.Builder(this)
+            .setTitle("ULTRON TASK MANAGER")
+            .setView(root)
+            .setNegativeButton("CLOSE", null)
+            .setOnDismissListener { store.close() }
+            .show()
     }
 
     private fun showAddTask(store: TaskStore, onSaved: () -> Unit) {
