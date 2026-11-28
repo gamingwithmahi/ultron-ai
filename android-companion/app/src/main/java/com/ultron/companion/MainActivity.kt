@@ -57,6 +57,24 @@ class MainActivity : Activity() {
             setHintTextColor(0xFF7893A5.toInt())
         }
         root.addView(number, match())
+        val keypadRows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("*", "0", "#"))
+        keypadRows.forEach { keys ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            keys.forEach { key ->
+                row.addView(Button(this).apply {
+                    text = key
+                    setOnClickListener { number.append(key) }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            root.addView(row, match())
+        }
+        root.addView(Button(this).apply {
+            text = "⌫ BACKSPACE"
+            setOnClickListener {
+                val current = number.text
+                if (current.isNotEmpty()) current.delete(current.length - 1, current.length)
+            }
+        }, match())
         root.addView(Button(this).apply {
             text = "PLACE CALL"
             setOnClickListener { placeCall(number.text.toString()) }
