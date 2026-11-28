@@ -20,6 +20,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var number: EditText
+    private var pendingCallNumber: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,10 +123,25 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Permission callback for the platform Activity API")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CALL_PERMISSION) {
+            val requestedNumber = pendingCallNumber
+            pendingCallNumber = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && !requestedNumber.isNullOrBlank()) {
+                placeCall(requestedNumber)
+            } else if (!requestedNumber.isNullOrBlank()) {
+                status.text = "Call permission denied. No call was placed."
+            }
+        }
+    }
+
     private fun placeCall(raw: String) {
         val value = raw.trim()
         if (value.isBlank()) { number.error = "Enter a phone number"; return }
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            pendingCallNumber = value
             requestCallPermission()
             return
         }
