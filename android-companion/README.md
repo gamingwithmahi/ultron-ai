@@ -21,6 +21,13 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Task data stays in app-private local storage; no Internet, account sync, calendar access, or reminder scheduling is enabled in this phase.
 - Unit tests cover task-title validation.
 
+## Local task reminders
+- Tasks may optionally store a due date and time.
+- Reminder notifications use Android's inexact idle-aware alarm API; exact-alarm special access is not requested.
+- Android 13+ notification permission is requested only when a user creates a reminder.
+- Pending future reminders are restored after device reboot; completing or deleting a task cancels its scheduled reminder.
+- Reminder delivery can be delayed by Android power management and is not guaranteed at an exact minute.
+
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
 - No call recording or microphone capture.
