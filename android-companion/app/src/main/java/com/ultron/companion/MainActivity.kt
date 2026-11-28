@@ -150,7 +150,7 @@ class MainActivity : Activity() {
     private fun placeCall(raw: String) {
         val value = raw.trim()
         if (value.isBlank()) { number.error = "Enter a phone number"; return }
-        if (value.length > MAX_NUMBER_LENGTH || !PHONE_NUMBER_PATTERN.matches(value)) {
+        if (!PhoneNumberPolicy.isValid(value)) {
             number.error = "Use a valid phone number (digits and + * # only)"
             return
         }
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
     private fun handleDialIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_DIAL) {
             val dialString = intent.data?.schemeSpecificPart.orEmpty()
-            if (dialString.length <= MAX_NUMBER_LENGTH && PHONE_NUMBER_PATTERN.matches(dialString)) {
+            if (PhoneNumberPolicy.isValid(dialString)) {
                 number.setText(dialString)
             }
         }
@@ -189,7 +189,5 @@ class MainActivity : Activity() {
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATIONS = 702
         private const val STATE_PENDING_CALL = "pending_call_number"
-        private const val MAX_NUMBER_LENGTH = 40
-        private val PHONE_NUMBER_PATTERN = Regex("[+0-9*#().,; -]+")
     }
 }
