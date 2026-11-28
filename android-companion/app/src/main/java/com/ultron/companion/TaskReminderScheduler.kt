@@ -15,8 +15,6 @@ import android.os.Build
 object TaskReminderScheduler {
     const val EXTRA_TASK_ID = "ultron_task_id"
     const val EXTRA_TASK_TITLE = "ultron_task_title"
-    private const val CHANNEL_ID = "ultron_task_reminders"
-
     fun canPostNotifications(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -65,8 +63,14 @@ object TaskReminderScheduler {
 class TaskReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getLongExtra(TaskReminderScheduler.EXTRA_TASK_ID, -1L)
-        val title = intent.getStringExtra(TaskReminderScheduler.EXTRA_TASK_TITLE).orEmpty()
-        if (taskId <= 0L || title.isBlank() || !TaskReminderScheduler.canPostNotifications(context)) return
+        if (taskId <= 0L || !TaskReminderScheduler.canPostNotifications(context)) return
+        val store = TaskStore(context)
+        val task = try {
+            store.list().firstOrNull { it.id == taskId && !it.isCompleted && it.dueAt != null }
+        } finally {
+            store.close()
+        } ?: return
+        val title = task.title
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
@@ -78,6 +82,13 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 ).apply { description = "Notifications for reminders you create in ULTRON." }
             )
         }
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context, taskId.hashCode(), openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(context, "ultron_task_reminders")
         } else {
@@ -86,6 +97,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
         }.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("ULTRON task reminder")
             .setContentText(title)
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
         manager.notify(taskId.hashCode(), notification)
