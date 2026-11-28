@@ -1,0 +1,76 @@
+package com.ultron.companion
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * Transparent, local privacy information for the Android companion.
+ * This screen does not inspect or transmit personal data.
+ */
+class PrivacyCenterActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setBackgroundColor(0xFF07111D.toInt())
+        }
+        content.addView(label("ULTRON PRIVACY CENTER", 25f, 0xFF67E8F9.toInt()))
+        content.addView(label("YOUR DATA. YOUR DEVICE. YOUR CONTROL.", 11f, 0xFF9AB8C9.toInt()))
+        section(content, "VOICE & MICROPHONE",
+            "The microphone is requested only after you tap START LISTENING. Voice recognition is restricted to Android's on-device recognizer. ULTRON does not intentionally upload audio. Availability and offline language models depend on your Android speech provider.")
+        section(content, "LOCAL TASKS",
+            "Tasks and reminders are stored in the app's private local database. This build does not sync task data to a cloud account.")
+        section(content, "CALLS",
+            "Calls use Android Telecom and system permission controls. ULTRON does not record calls or silently answer them. Phone details remain within the local call interface in this phase.")
+        section(content, "NOTIFICATIONS",
+            "Notification access is optional and user-controlled in Android Settings. The current foundation stores limited notification event metadata rather than message contents.")
+        section(content, "COMMAND SAFETY",
+            "Commands are matched against a fixed local allowlist. Unknown commands are ignored. Voice navigation requires an explicit Execute tap. Messaging, financial transfers, trading, file deletion and arbitrary shell commands are not available.")
+        section(content, "NETWORK & THIRD-PARTY SERVICES",
+            "The Android companion currently has no Internet permission and does not connect to a ULTRON cloud service. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
+        content.addView(Button(this).apply {
+            text = "OPEN ANDROID APP PERMISSIONS"
+            setOnClickListener {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")))
+                }
+            }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "CLOSE PRIVACY CENTER"
+            setOnClickListener { finish() }
+        }, match())
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun section(parent: LinearLayout, heading: String, body: String) {
+        parent.addView(label(heading, 13f, 0xFF67E8F9.toInt()).apply {
+            setPadding(0, dp(20), 0, dp(6))
+        })
+        parent.addView(label(body, 14f, 0xFFB8D7E5.toInt()).apply {
+            setPadding(0, 0, 0, dp(4))
+        })
+    }
+
+    private fun label(value: String, size: Float, color: Int) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        gravity = Gravity.START
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun match() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+}
