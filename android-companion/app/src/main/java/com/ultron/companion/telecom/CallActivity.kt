@@ -1,5 +1,6 @@
 package com.ultron.companion.telecom
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -20,6 +21,8 @@ class CallActivity : Activity() {
         }
     }
 
+    // API < 33 has no flagged registerReceiver overload; this action is package-scoped and internal.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(UltronInCallService.ACTION_CALL_STATE_CHANGED)
