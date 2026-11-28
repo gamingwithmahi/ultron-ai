@@ -77,8 +77,14 @@ class LocalMemoryStore(context: Context) :
     }
 
     fun history(limit: Int = LocalMemoryPolicy.MAX_ENTRIES): List<LocalMemoryEntry> {
+        val db = writableDatabase
+        db.delete(
+            "approved_command_history",
+            "created_at < ?",
+            arrayOf((System.currentTimeMillis() - LocalMemoryPolicy.RETENTION_MILLIS).toString())
+        )
         val result = mutableListOf<LocalMemoryEntry>()
-        readableDatabase.query(
+        db.query(
             "approved_command_history",
             arrayOf("id", "command", "created_at"),
             null, null, null, null,
