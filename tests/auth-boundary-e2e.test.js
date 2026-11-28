@@ -161,6 +161,35 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   });
   assert.equal(rejectedLogout.status, 403);
 
+  const approvalResponse = await request(baseUrl, "/api/approvals", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    csrf: newCsrf,
+    body: {
+      title: "Review a simulated transfer",
+      details: "This record is a review request only; no funds may move.",
+      actionType: "financial_action",
+      risk: "critical"
+    }
+  });
+  assert.equal(approvalResponse.status, 201);
+  const approval = (await approvalResponse.json()).approval;
+  assert.equal(approval.status, "pending");
+  assert.equal(approval.executionEnabled, false);
+  assert.equal(approval.executionStatus, "not_executed");
+
+  const approvedResponse = await request(baseUrl, "/api/approvals/" + approval.id, {
+    method: "PATCH",
+    cookies: authenticatedCookies,
+    csrf: newCsrf,
+    body: { decision: "approved" }
+  });
+  assert.equal(approvedResponse.status, 200);
+  const reviewedApproval = (await approvedResponse.json()).approval;
+  assert.equal(reviewedApproval.status, "approved");
+  assert.equal(reviewedApproval.executionEnabled, false);
+  assert.equal(reviewedApproval.executionStatus, "not_executed");
+
   const logout = await request(baseUrl, "/api/auth/logout", {
     method: "POST",
     cookies: authenticatedCookies,
