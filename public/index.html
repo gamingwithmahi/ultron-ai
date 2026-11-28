@@ -16,11 +16,12 @@
 <body>
   <div class="hud-ambient" aria-hidden="true"></div>
   <div class="scanlines" aria-hidden="true"></div>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="#"><span class="brand-mark">U</span><span>ULTRON<span class="brand-dot">.</span><small>INTELLIGENCE SYSTEM</small></span></a>
+    <aside class="sidebar" aria-label="Command center navigation">
+      <div class="sidebar-head"><a class="brand" href="#overview"><span class="brand-mark">U</span><span>ULTRON<span class="brand-dot">.</span><small>INTELLIGENCE SYSTEM</small></span></a><button class="mobile-nav-toggle" id="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Open navigation"><span aria-hidden="true">☰</span><span class="mobile-nav-label">MENU</span></button></div>
       <div class="side-label">COMMAND</div>
-      <nav class="nav">
+      <nav class="nav" id="primary-navigation" aria-label="Primary">
         <a class="nav-link active" href="#overview"><span>⌘</span> Overview</a>
         <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
         <a class="nav-link" href="#activity"><span>⌁</span> Activity Log</a>
@@ -41,8 +42,8 @@
       </div>
     </aside>
 
-    <main class="main" id="overview">
-      <header class="topbar">
+    <main class="main" id="main-content" tabindex="-1">
+      <header class="topbar" id="overview">
         <div><div class="eyebrow">PERSONAL ARTIFICIAL INTELLIGENCE</div><div class="page-title">Command <span>Center</span></div></div>
         <div class="top-actions"><button class="icon-button logout-button" id="logout-btn" type="button" hidden title="Sign out">⇥</button><div class="system-pill"><span class="pulse"></span><span id="connection-label">CONNECTING</span></div><button class="icon-button" id="refresh-btn" aria-label="Refresh status">↻</button><div class="clock"><b id="clock">--:--:--</b><small id="date">INITIALIZING</small></div></div>
       </header>
