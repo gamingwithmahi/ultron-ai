@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "ultron-static-v1";
+const CACHE_NAME = "ultron-static-v2";
 const STATIC_ASSETS = [
   "/styles.css",
   "/app.js",
