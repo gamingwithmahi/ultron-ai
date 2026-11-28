@@ -40,6 +40,7 @@ class MainActivity : Activity() {
         pendingReminderAt = savedInstanceState?.getLong(STATE_PENDING_REMINDER_AT)?.takeIf { it > 0L }
         renderDashboard()
         handleDialIntent(intent)
+        handleAssistantCommandIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -55,6 +56,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDialIntent(intent)
+        handleAssistantCommandIntent(intent)
     }
 
     override fun onResume() {
@@ -85,20 +87,26 @@ class MainActivity : Activity() {
 
         content.addView(sectionTitle("ASSISTANT COMMAND"))
         val command = EditText(this).apply {
-            hint = "Ask ULTRON (voice and AI coming in next phase)"
+            hint = "Type a supported command (e.g. show tasks / আমার কাজ)"
             setSingleLine(false)
             minLines = 2
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF7893A5.toInt())
             setBackgroundColor(0xFF142438.toInt())
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            isFocusable = false
-            isClickable = true
-            setOnClickListener {
-                showInfo("Assistant command", "The command engine and Bengali/English voice interface are not implemented yet. No microphone is active in this version.")
-            }
         }
-        content.addView(command, match().apply { bottomMargin = dp(10) })
+        content.addView(command, match().apply { bottomMargin = dp(8) })
+        content.addView(Button(this).apply {
+            text = "RUN SAFE COMMAND"
+            setOnClickListener {
+                val parsed = VoiceCommandPolicy.classify(command.text.toString())
+                if (parsed == VoiceCommand.UNKNOWN) {
+                    showInfo("Command not supported", "ULTRON did not run anything. Try: show tasks, open settings, privacy, or help.")
+                } else {
+                    executeAssistantCommand(parsed)
+                }
+            }
+        }, match())
         content.addView(Button(this).apply {
             text = "START VOICE ASSISTANT"
             setOnClickListener {
@@ -163,6 +171,32 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun handleAssistantCommandIntent(source: Intent?) {
+        val raw = source?.getStringExtra(EXTRA_ASSISTANT_COMMAND) ?: return
+        val command = runCatching { VoiceCommand.valueOf(raw) }.getOrNull() ?: return
+        source.removeExtra(EXTRA_ASSISTANT_COMMAND)
+        executeAssistantCommand(command)
+    }
+
+    private fun executeAssistantCommand(command: VoiceCommand) {
+        when (command) {
+            VoiceCommand.SHOW_TASKS -> showProductivityTasks()
+            VoiceCommand.OPEN_DEVICE_SETTINGS -> openSystemSettings(
+                android.provider.Settings.ACTION_SETTINGS,
+                "System settings"
+            )
+            VoiceCommand.SHOW_PRIVACY -> showInfo(
+                "ULTRON Privacy",
+                "Voice is push-to-talk only. Recognition uses the on-device service when available. Unknown commands are ignored. Messages, calls, payments and trades are not triggered by this command engine."
+            )
+            VoiceCommand.HELP -> showInfo(
+                "Supported commands",
+                "English: show tasks, open settings, privacy, help.\nবাংলা: আমার কাজ, কাজ দেখাও, সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
+            )
+            VoiceCommand.UNKNOWN -> showInfo("Command blocked", "This command is not on the safe allowlist.")
+        }
+    }
 
     private fun showProductivityTasks() {
         val store = TaskStore(this)
@@ -717,7 +751,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val REQUEST_DIALER_ROLE = 700
+        const val EXTRA_ASSISTANT_COMMAND = "com.ultron.companion.EXTRA_ASSISTANT_COMMAND"\n        private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATION_PERMISSION = 702
         private const val STATE_PENDING_CALL = "pending_call_number"
