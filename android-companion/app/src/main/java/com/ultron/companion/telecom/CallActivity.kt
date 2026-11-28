@@ -53,13 +53,24 @@ class CallActivity : Activity() {
         render()
     }
 
+    private fun Int?.toUltronCallState(): UltronCallState = when (this) {
+        Call.STATE_RINGING -> UltronCallState.RINGING
+        Call.STATE_ACTIVE -> UltronCallState.ACTIVE
+        Call.STATE_DIALING -> UltronCallState.DIALING
+        Call.STATE_CONNECTING -> UltronCallState.CONNECTING
+        Call.STATE_HOLDING -> UltronCallState.HOLDING
+        Call.STATE_DISCONNECTING -> UltronCallState.DISCONNECTING
+        Call.STATE_DISCONNECTED -> UltronCallState.DISCONNECTED
+        else -> UltronCallState.OTHER
+    }
+
     private fun render() {
         val call = UltronInCallService.activeCall
         val state = call?.state
         val incoming = state == Call.STATE_RINGING
-        val activeOrHeld = state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING
-        val canEnd = state == Call.STATE_ACTIVE || state == Call.STATE_DIALING ||
-            state == Call.STATE_CONNECTING || state == Call.STATE_HOLDING
+        val policyState = state.toUltronCallState()
+        val audioControlsAvailable = CallUiPolicy.canControlAudio(policyState)
+        val canEnd = CallUiPolicy.canEndCall(policyState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -106,7 +117,7 @@ class CallActivity : Activity() {
                 text = "DECLINE"
                 setOnClickListener { UltronInCallService.reject(); finish() }
             })
-        } else if (activeOrHeld) {
+        } else if (audioControlsAvailable) {
             val audio = UltronInCallService.currentAudioState
             root.addView(TextView(this).apply {
                 text = if (audio?.isMuted == true) "Microphone: muted" else "Microphone: on"
