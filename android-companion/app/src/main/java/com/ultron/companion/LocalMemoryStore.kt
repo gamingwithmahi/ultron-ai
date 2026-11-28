@@ -34,6 +34,8 @@ object LocalMemoryPolicy {
 class LocalMemoryStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE approved_command_history (
@@ -48,7 +50,7 @@ class LocalMemoryStore(context: Context) :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     fun recordApprovedCommand(command: VoiceCommand, now: Long = System.currentTimeMillis()): Boolean {
-        if (!LocalMemoryPolicy.shouldStore(LocalMemoryPreferences.isEnabled(context), command)) return false
+        if (!LocalMemoryPolicy.shouldStore(LocalMemoryPreferences.isEnabled(appContext), command)) return false
         val db = writableDatabase
         db.beginTransaction()
         return try {
