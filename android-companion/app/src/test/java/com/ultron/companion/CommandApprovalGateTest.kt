@@ -17,6 +17,13 @@ class CommandApprovalGateTest {
         assertFalse(CommandApprovalGate.consume(token, VoiceCommand.SHOW_TASKS))
     }
 
+    @Test fun newerApprovalInvalidatesPreviousToken() {
+        val oldToken = CommandApprovalGate.issue(VoiceCommand.SHOW_TASKS)
+        val newToken = CommandApprovalGate.issue(VoiceCommand.HELP)
+        assertFalse(CommandApprovalGate.consume(oldToken, VoiceCommand.SHOW_TASKS))
+        assertTrue(CommandApprovalGate.consume(newToken, VoiceCommand.HELP))
+    }
+
     @Test fun unknownCommandCannotReceiveApproval() {
         assertFalse(CommandApprovalGate.issue(VoiceCommand.UNKNOWN).isNotBlank())
         assertFalse(CommandApprovalGate.consume("", VoiceCommand.UNKNOWN))
