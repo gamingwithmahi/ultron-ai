@@ -1,0 +1,173 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const net = require("node:net");
+
+async function reservePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+function setCookies(response) {
+  const values = typeof response.headers.getSetCookie === "function"
+    ? response.headers.getSetCookie()
+    : [response.headers.get("set-cookie") || ""];
+  return values.filter(Boolean);
+}
+
+function cookieHeader(values) {
+  return values.map(value => value.split(";", 1)[0]).join("; ");
+}
+
+function csrfFrom(values) {
+  const value = values.find(item => item.startsWith("ultron_csrf="));
+  return value ? decodeURIComponent(value.split(";", 1)[0].slice("ultron_csrf=".length)) : "";
+}
+
+async function request(baseUrl, route, { method = "GET", cookies = "", csrf = "", body } = {}) {
+  const headers = { Accept: "application/json" };
+  if (cookies) headers.Cookie = cookies;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(baseUrl + route, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "manual"
+  });
+}
+
+test("HTTP security boundary enforces headers, private API caching, CSRF and session revocation", { timeout: 30000 }, async t => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "ultron-auth-boundary-"));
+  const port = await reservePort();
+  const baseUrl = "http://127.0.0.1:" + port;
+  const setupKey = "auth-boundary-test-key-with-at-least-32-characters";
+  const output = [];
+  const child = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], {
+    cwd: path.join(__dirname, ".."),
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      ULTRON_DATA_DIR: tempDir,
+      DATABASE_URL: "",
+      ULTRON_SETUP_KEY: setupKey
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  child.stdout.on("data", chunk => output.push(chunk.toString()));
+  child.stderr.on("data", chunk => output.push(chunk.toString()));
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([
+        new Promise(resolve => child.once("exit", resolve)),
+        new Promise(resolve => setTimeout(resolve, 3000))
+      ]);
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const deadline = Date.now() + 10000;
+  let bootstrap;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error("ULTRON exited: " + output.join("").slice(-2000));
+    try {
+      bootstrap = await request(baseUrl, "/api/auth/bootstrap");
+      if (bootstrap.ok) break;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.ok(bootstrap && bootstrap.ok, "server did not start: " + output.join("").slice(-2000));
+
+  const headers = bootstrap.headers;
+  assert.match(headers.get("content-security-policy") || "", /default-src 'self'/);
+  assert.match(headers.get("content-security-policy") || "", /object-src 'none'/);
+  assert.match(headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+  assert.equal(headers.get("x-content-type-options"), "nosniff");
+  assert.ok(headers.get("x-frame-options"));
+  assert.equal(headers.get("cache-control"), "no-store");
+  assert.equal(headers.get("access-control-allow-origin"), null);
+
+  const bootstrapCookies = setCookies(bootstrap);
+  assert.ok(bootstrapCookies.some(value => value.startsWith("ultron_csrf=")));
+  assert.ok(!bootstrapCookies.some(value => value.startsWith("ultron_session=")));
+  const csrfCookie = bootstrapCookies.find(value => value.startsWith("ultron_csrf="));
+  assert.match(csrfCookie, /SameSite=Strict/i);
+  assert.doesNotMatch(csrfCookie, /HttpOnly/i);
+  const cookies = cookieHeader(bootstrapCookies);
+  const csrf = csrfFrom(bootstrapCookies);
+  assert.ok(csrf.length >= 32);
+
+  const noCsrfSetup = await request(baseUrl, "/api/auth/setup", {
+    method: "POST",
+    cookies,
+    body: { setupKey, username: "operator", password: "Initial-Strong-Password-123!" }
+  });
+  assert.equal(noCsrfSetup.status, 403);
+
+  const badCsrfSetup = await request(baseUrl, "/api/auth/setup", {
+    method: "POST",
+    cookies,
+    csrf: "not-the-csrf-token",
+    body: { setupKey, username: "operator", password: "Initial-Strong-Password-123!" }
+  });
+  assert.equal(badCsrfSetup.status, 403);
+
+  const setup = await request(baseUrl, "/api/auth/setup", {
+    method: "POST",
+    cookies,
+    csrf,
+    body: { setupKey, username: "operator", password: "Initial-Strong-Password-123!" }
+  });
+  assert.equal(setup.status, 201);
+  assert.equal(setup.headers.get("cache-control"), "no-store");
+  const setupCookies = setCookies(setup);
+  const sessionCookie = setupCookies.find(value => value.startsWith("ultron_session="));
+  assert.ok(sessionCookie, "successful setup should issue a session cookie");
+  assert.match(sessionCookie, /HttpOnly/i);
+  assert.match(sessionCookie, /SameSite=Strict/i);
+  assert.doesNotMatch(sessionCookie, /;\s*Secure/i);
+  const sessionValue = sessionCookie.split(";", 1)[0];
+  const authenticatedCookies = cookieHeader([...bootstrapCookies, ...setupCookies]);
+  const newCsrf = csrfFrom(setupCookies) || csrf;
+
+  const overview = await request(baseUrl, "/api/overview", { cookies: authenticatedCookies });
+  assert.equal(overview.status, 200);
+  assert.equal(overview.headers.get("cache-control"), "no-store");
+
+  const rejectedLogout = await request(baseUrl, "/api/auth/logout", {
+    method: "POST",
+    cookies: authenticatedCookies
+  });
+  assert.equal(rejectedLogout.status, 403);
+
+  const logout = await request(baseUrl, "/api/auth/logout", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    csrf: newCsrf
+  });
+  assert.equal(logout.status, 200);
+  assert.equal(logout.headers.get("cache-control"), "no-store");
+  assert.ok(setCookies(logout).some(value => value.startsWith("ultron_session=;")));
+
+  const revoked = await request(baseUrl, "/api/auth/me", { cookies: sessionValue });
+  assert.equal((await revoked.json()).authenticated, false);
+
+  const privateAfterLogout = await request(baseUrl, "/api/overview", { cookies: sessionValue });
+  assert.equal(privateAfterLogout.status, 401);
+  assert.equal(privateAfterLogout.headers.get("cache-control"), "no-store");
+});
