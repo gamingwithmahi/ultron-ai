@@ -7,17 +7,17 @@ ULTRON is a self-hosted, operator-controlled AI dashboard built with Node.js, Ex
 ## Features
 - Responsive command-center dashboard with health telemetry and diagnostics.
 - Administrator setup and login using Node.js scrypt password hashing.
-- Signed HTTP-only session cookies, server-side revocation, CSRF validation, and rate limiting.
+- Signed HTTP-only session cookies, server-side revocation, CSRF validation, rate limiting, and a hash-chained audit integrity check.
 - Gemini or OpenAI server-side chat; provider credentials never enter browser code.
 - Optional ElevenLabs text-to-speech for chat replies and the welcome greeting.
 - PostgreSQL-backed application state, migrations, projections, and durable maintenance jobs.
 - Local JSON storage for development only.
-- Operator-managed approvals, tasks, workflows, reminders, notifications, audit events, and knowledge records.
+- Operator-managed approvals, tasks, workflows, reminders, notifications, hash-chained audit events with integrity verification, and knowledge records.
 - Read-only Gmail and Google Calendar OAuth integration.
 - Graceful shutdown and GitHub Actions CI on Node.js 22, 24, and 26.
 
 ## Capability boundaries
-ULTRON is an operator-controlled assistant foundation, not an unrestricted autonomous agent. Gmail and Calendar access is read-only. Approval records do not execute external actions. YouTube, WhatsApp, Android calling, live market feeds, and real trading are not active capabilities in this release. Chat history is held in the browser session and is not written to the ULTRON database by the chat route. Knowledge records are stored only when the operator explicitly saves them.
+ULTRON is an operator-controlled assistant foundation, not an unrestricted autonomous agent. Gmail and Calendar access is read-only. Approval records do not execute external actions. New audit events are SHA-256 hash-chained and can be checked for accidental or unauthorized modification; this is tamper-evident, not immutable against an administrator who can rewrite the database and recompute hashes. Historical pre-upgrade events remain readable as legacy, unsealed records. YouTube, WhatsApp, Android calling, live market feeds, and real trading are not active capabilities in this release. Chat history is held in the browser session and is not written to the ULTRON database by the chat route. Knowledge records are stored only when the operator explicitly saves them.
 
 ## Tech stack
 - Node.js 22+, Express 5, PostgreSQL (`pg`)
