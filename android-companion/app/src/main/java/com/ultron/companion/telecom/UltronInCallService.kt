@@ -100,17 +100,6 @@ class UltronInCallService : InCallService() {
         manager.notify(CALL_NOTIFICATION_ID, builder.build())
     }
 
-    private fun Call.policyState(): UltronCallState = when (state) {
-        Call.STATE_RINGING -> UltronCallState.RINGING
-        Call.STATE_ACTIVE -> UltronCallState.ACTIVE
-        Call.STATE_DIALING -> UltronCallState.DIALING
-        Call.STATE_CONNECTING -> UltronCallState.CONNECTING
-        Call.STATE_HOLDING -> UltronCallState.HOLDING
-        Call.STATE_DISCONNECTING -> UltronCallState.DISCONNECTING
-        Call.STATE_DISCONNECTED -> UltronCallState.DISCONNECTED
-        else -> UltronCallState.OTHER
-    }
-
     companion object {
         @Volatile var activeCall: Call? = null
             private set
@@ -118,6 +107,19 @@ class UltronInCallService : InCallService() {
             private set
         @Volatile var currentAudioState: android.telecom.CallAudioState? = null
             private set
+
+            private fun Call.policyState(): UltronCallState = when (state) {
+                Call.STATE_RINGING -> UltronCallState.RINGING
+                Call.STATE_ACTIVE -> UltronCallState.ACTIVE
+                Call.STATE_DIALING -> UltronCallState.DIALING
+                Call.STATE_CONNECTING -> UltronCallState.CONNECTING
+                Call.STATE_HOLDING -> UltronCallState.HOLDING
+                Call.STATE_DISCONNECTING -> UltronCallState.DISCONNECTING
+                Call.STATE_DISCONNECTED -> UltronCallState.DISCONNECTED
+                else -> UltronCallState.OTHER
+            }
+        
+        
 
         fun toggleMute() {
             val service = activeService ?: return
