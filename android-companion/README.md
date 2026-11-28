@@ -38,8 +38,8 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Recognition uses Android's on-device SpeechRecognizer on Android 12+ only; no network recognizer fallback is used.
 - Bengali (bn-BD) and English (en-US) can be selected, but language support depends on the device's installed offline recognition model.
 - If on-device recognition is unavailable, the voice button remains disabled and the app explains why.
-- Spoken responses select an installed non-network Text-to-Speech voice only; if none is available, ULTRON asks the user to install an offline voice.
-- Recognized commands are classified locally by an exact allowlist. This release does not execute voice commands or upload audio.
+- Spoken command responses select an installed non-network Text-to-Speech voice matching the selected language only; if none is available, ULTRON does not silently fall back to a network voice.
+- Recognized commands are classified locally by an exact allowlist. The user must tap Execute before one of the four safe navigation actions is run.
 
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
@@ -71,7 +71,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 This is an engineering baseline, not a Play-approved release. Before release, validate default-dialer qualification and behavior across OEM devices, SIM/eSIM configurations, Bluetooth, dual-SIM, emergency-call handoff, call waiting, conference calls, audio routing, lifecycle/process death, notifications, and full-screen-intent restrictions. Complete Play Console permission declarations, privacy policy, Data safety, and target API requirements. The presence of a permission in the manifest does not guarantee Play approval.
 
 ## Privacy
-The app requests no Internet, contacts, SMS, call-log, microphone, accessibility, or all-files permissions. Phone number display is local to the call UI. No call metadata is sent to ULTRON servers in this phase.
+The app requests no Internet, contacts, SMS, call-log, accessibility, or all-files permissions. Microphone permission is requested only after the user taps Start Listening. Phone number display is local to the call UI. No call metadata is sent to ULTRON servers in this phase.
 
 ## Safe command routing (early implementation)
 - The dashboard text command field and push-to-talk voice screen share the same exact-phrase `VoiceCommandPolicy` allowlist.
