@@ -1,19 +1,32 @@
 # ULTRON Android Companion
 
-Native Android companion for ULTRON. This first implementation phase establishes a user-controlled default dialer foundation.
+Native Android companion for ULTRON. This is an early, user-controlled default-dialer foundation—not a complete phone automation agent.
 
-## Current scope
+## Implemented foundation
 - Android Telecom default-dialer role request.
 - ACTION_DIAL handling and a minimal dialer entry surface.
-- Outgoing calls through TelecomManager.placeCall after explicit user action.
+- Outgoing calls through TelecomManager.placeCall after an explicit tap.
 - InCallService integration for incoming and ongoing calls.
-- Incoming/ongoing call notification and call UI with explicit Answer, Decline, and End controls.
-- No automatic answering, call recording, microphone capture, contacts harvesting, call-log reading, SMS access, or remote command execution.
+- Explicit Answer, Decline, End, Mute/Unmute, and Speaker/Earpiece controls in the call UI.
+- State-gated call actions: answer/reject only while ringing; end only for active, dialing, connecting, or held calls.
+- Caller phone numbers are not included in notification text.
+- Unit tests cover the pure call-action state policy.
+
+## Deliberate safety boundaries
+- No automatic answering or remote call control.
+- No call recording or microphone capture.
+- No contacts harvesting, call-log reading, SMS access, accessibility service, or Internet permission.
+- No remote command execution or transmission of call metadata to ULTRON servers.
+- Emergency-call behavior must remain delegated to Android/system telephony and requires device-level validation.
 
 ## Build
-Open this directory in Android Studio (JDK 17, Android SDK 35), or run:
+Requirements: JDK 17, Android SDK Platform 36, Android Build Tools 36.0.0, Gradle 8.11.1.
+From this directory:
 ```sh
-gradle :app:assembleDebug
+gradle --no-daemon help
+gradle --no-daemon testDebugUnitTest
+gradle --no-daemon lintDebug
+gradle --no-daemon :app:assembleDebug
 ```
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -23,10 +36,10 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 3. Choose **Set as default phone app** in Android's system role dialog.
 4. Grant call permission only when placing an outgoing call.
 5. Allow notifications so call controls can be surfaced.
-6. Test with a non-emergency call. Emergency calls always use the preloaded/system dialer.
+6. Test with a non-emergency call. Never use emergency services for testing.
 
 ## Google Play readiness
-This is an engineering baseline, not a Play-approved release. A production dialer must be tested across OEM devices, SIM/eSIM configurations, Bluetooth, dual-SIM, emergency-call handoff, call waiting, conference calls, audio routing, lifecycle/process death, and Android notification/full-screen-intent behavior. Play Console requires declarations for restricted permissions when applicable. This baseline intentionally omits call-log and SMS permissions.
+This is an engineering baseline, not a Play-approved release. Before release, validate default-dialer qualification and behavior across OEM devices, SIM/eSIM configurations, Bluetooth, dual-SIM, emergency-call handoff, call waiting, conference calls, audio routing, lifecycle/process death, notifications, and full-screen-intent restrictions. Complete Play Console permission declarations, privacy policy, Data safety, and target API requirements. The presence of a permission in the manifest does not guarantee Play approval.
 
 ## Privacy
-No Internet, contacts, SMS, call-log, microphone, accessibility, or all-files permissions are requested. Phone number handling is local to the device. No call metadata is sent to ULTRON servers in this phase.
+The app requests no Internet, contacts, SMS, call-log, microphone, accessibility, or all-files permissions. Phone number display is local to the call UI. No call metadata is sent to ULTRON servers in this phase.
