@@ -19,6 +19,14 @@ ULTRON is a self-hosted, operator-controlled AI dashboard built with Node.js, Ex
 ## Capability boundaries
 ULTRON is an operator-controlled assistant foundation, not an unrestricted autonomous agent. Gmail and Calendar access is read-only. Approval records do not execute external actions. New audit events are SHA-256 hash-chained and can be checked for accidental or unauthorized modification; this is tamper-evident, not immutable against an administrator who can rewrite the database and recompute hashes. Historical pre-upgrade events remain readable as legacy, unsealed records. YouTube, WhatsApp, Android calling, live market feeds, and real trading are not active capabilities in this release. Chat history is held in the browser session and is not written to the ULTRON database by the chat route. Knowledge records are stored only when the operator explicitly saves them.
 
+## Capability policy and safety boundary
+- The authenticated `GET /api/security/capabilities` endpoint exposes the live, read-only capability matrix with `Cache-Control: no-store`.
+- Capability evaluation is deny-by-default. Unknown capability identifiers are denied.
+- Gmail metadata and Calendar event reads remain disabled until the operator explicitly enables Google Workspace read access in Privacy Controls; a connected provider is still required.
+- Gmail sending/modification, WhatsApp sending, money transfers, real-money trading, Calendar writes, YouTube publishing, and permanent external file deletion are hard-denied in the policy.
+- An approval record is a review record only. Approval does not grant a capability, create an executor, or enable external execution.
+- The matrix is a policy/status surface, not proof that a third-party provider is connected or that an integration is operational.
+
 ## Tech stack
 - Node.js 22+, Express 5, PostgreSQL (`pg`)
 - Helmet, express-rate-limit
