@@ -33,6 +33,13 @@ class VoiceCommandPolicyTest {
         assertEquals(VoiceCommand.UNKNOWN, VoiceCommandPolicy.classify("transfer money"))
     }
 
+    @Test fun recognizesPrivacyAndHelpAliases() {
+        assertEquals(VoiceCommand.SHOW_PRIVACY, VoiceCommandPolicy.classify("privacy"))
+        assertEquals(VoiceCommand.SHOW_PRIVACY, VoiceCommandPolicy.classify("প্রাইভেসি"))
+        assertEquals(VoiceCommand.HELP, VoiceCommandPolicy.classify("what can you do"))
+        assertEquals(VoiceCommand.HELP, VoiceCommandPolicy.classify("কি করতে পারো"))
+    }
+
     @Test fun rejectsOversizedInput() {
         assertEquals(
             VoiceCommand.UNKNOWN,
