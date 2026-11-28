@@ -365,6 +365,10 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
         SpeechRecognizer.ERROR_NETWORK,
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Offline recognizer reported a service error. No cloud fallback was attempted."
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "This offline speech service does not support the selected language."
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "The selected offline language model is not installed or ready on this device."
+        SpeechRecognizer.ERROR_SERVER,
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "The Android speech recognition service failed or disconnected. Check the selected system speech provider."
         SpeechRecognizer.ERROR_NO_MATCH -> "No speech match found. Try again."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy. Try again in a moment."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap Start Listening to retry."
