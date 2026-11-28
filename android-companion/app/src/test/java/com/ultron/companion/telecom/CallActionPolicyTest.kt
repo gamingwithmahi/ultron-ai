@@ -28,3 +28,23 @@ class CallActionPolicyTest {
         }
     }
 }
+
+
+class CallUiPolicyTest {
+    @Test
+    fun audioControlsAreAvailableOnlyDuringAnActiveCall() {
+        UltronCallState.values().forEach { state ->
+            assertEquals(state == UltronCallState.ACTIVE, CallUiPolicy.canControlAudio(state))
+        }
+    }
+
+    @Test
+    fun endCallUiMatchesTheExplicitEndActionPolicy() {
+        UltronCallState.values().forEach { state ->
+            assertEquals(
+                CallActionPolicy.isAllowed(state, UltronCallAction.END),
+                CallUiPolicy.canEndCall(state)
+            )
+        }
+    }
+}
