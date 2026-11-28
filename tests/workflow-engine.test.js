@@ -78,3 +78,29 @@ test("operations snapshot summarizes tasks and workflows without external action
   assert.equal(result.tasks.highPriority, 1);
   assert.equal(result.externalActionsEnabled, false);
 });
+
+test("executive snapshot prioritizes cross-system risks without executing actions", () => {
+  const now = new Date("2026-11-28T12:00:00.000Z");
+  const result = engine.buildOperationsSnapshot({
+    reminders: [{ id:"r1", title:"Pay bill", status:"active", dueAt:"2026-11-28T10:00:00.000Z" }],
+    workflows: [{ status:"active", steps:[{status:"pending"}] }],
+    tasks: [
+      { id:"t1", title:"Ship release", priority:"critical", status:"queued", dueAt:"2026-11-28T09:00:00.000Z", createdAt:"2026-11-27T00:00:00.000Z" },
+      { id:"t2", title:"Blocked task", priority:"high", status:"queued", dependsOn:["t3"], createdAt:"2026-11-27T00:00:00.000Z" },
+      { id:"t3", title:"Prerequisite", priority:"normal", status:"in_progress", createdAt:"2026-11-27T00:00:00.000Z" }
+    ],
+    approvals: [{ id:"a1", title:"Transfer request", status:"pending", risk:"critical" }, { id:"a2", title:"Low risk review", status:"pending", risk:"low" }],
+    notifications: [{ id:"n1", type:"security", title:"Suspicious login", message:"Review login", readAt:null }],
+    focusSessions: [{ id:"f1", status:"running" }, { id:"f2", status:"paused" }],
+    now
+  });
+  assert.equal(result.tasks.active, 3);
+  assert.equal(result.tasks.overdue, 1);
+  assert.equal(result.tasks.blocked, 1);
+  assert.equal(result.approvals.pending, 2);
+  assert.equal(result.approvals.highRisk, 1);
+  assert.equal(result.notifications.securityUnread, 1);
+  assert.equal(result.focus.running, 1);
+  assert.ok(result.attention.some(item => item.type === "security_notification" && item.severity === "critical"));
+  assert.equal(result.externalActionsEnabled, false);
+});
