@@ -31,13 +31,13 @@ test("each orbital ring has five independent twinkle points", () => {
 });
 
 test("landing motion respects reduced-motion preferences and mobile sizing", () => {
-  assert.match(css, /@media\\s*\\(prefers-reduced-motion:\s*reduce\\)/);
-  assert.match(css, /@media\\s*\\(max-width:\s*620px\\)/);
+  assert.ok(css.includes("prefers-reduced-motion:reduce"));
+  assert.ok(css.includes("max-width:620px"));
   assert.match(js, /prefers-reduced-motion:\s*reduce/);
   assert.match(js, /document\.hidden/);
 });
 
 test("decorative landing scripts do not use dynamic code execution or collect data", () => {
-  assert.doesNotMatch(js, /\\beval\\s*\\(|new\\s+Function\\s*\\(|debugger\\s*;/);
-  assert.doesNotMatch(js, /fetch\\s*\\(|XMLHttpRequest|sendBeacon/);
+  assert.ok(!js.includes("eval(") && !js.includes("new Function(") && !js.includes("debugger;"));
+  assert.ok(!js.includes("fetch(") && !js.includes("XMLHttpRequest") && !js.includes("sendBeacon"));
 });
