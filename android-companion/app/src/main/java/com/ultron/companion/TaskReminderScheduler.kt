@@ -42,6 +42,8 @@ object TaskReminderScheduler {
             alarmManager.cancel(pending)
             pending.cancel()
         }
+        val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        notifications.cancel(taskId.hashCode())
     }
 
     private fun reminderPendingIntent(context: Context, taskId: Long, title: String): PendingIntent {
