@@ -6,12 +6,7 @@ const privacy = require("../lib/privacy-settings");
 
 test("privacy defaults deny optional personal-data and external access", () => {
   const settings = privacy.normalizePrivacySettings();
-  assert.equal(settings.assistantMemoryContextEnabled, false);
-  assert.equal(settings.taskAndApprovalContextEnabled, false);
-  assert.equal(settings.conversationHistoryContextEnabled, false);
-  assert.equal(settings.googleWorkspaceReadAccessEnabled, false);
-  assert.equal(settings.voiceFeaturesEnabled, false);
-  assert.equal(settings.dataExportEnabled, false);
+  for (const key of Object.keys(settings)) assert.equal(settings[key], false, key + " should default off");
 });
 
 test("privacy settings accept a complete boolean policy and reject unknown or incomplete fields", () => {
