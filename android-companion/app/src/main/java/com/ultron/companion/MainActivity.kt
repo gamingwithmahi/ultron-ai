@@ -99,11 +99,13 @@ class MainActivity : Activity() {
         content.addView(Button(this).apply {
             text = "RUN SAFE COMMAND"
             setOnClickListener {
-                val parsed = VoiceCommandPolicy.classify(command.text.toString())
+                val rawCommand = command.text.toString()
+                val parsedTask = TaskVoiceIntentPolicy.parse(rawCommand)
+                val parsed = if (parsedTask != null) VoiceCommand.CREATE_TASK else VoiceCommandPolicy.classify(rawCommand)
                 if (parsed == VoiceCommand.UNKNOWN) {
-                    showInfo("Command not supported", "ULTRON did not run anything. Try: show tasks, open settings, privacy, or help.")
+                    showInfo("Command not supported", "ULTRON did not run anything. Try: show tasks, add task [title], open settings, privacy, or help.")
                 } else {
-                    executeAssistantCommand(parsed)
+                    executeAssistantCommand(parsed, parsedTask?.title, parsedTask?.dueAt)
                 }
             }
         }, match())
