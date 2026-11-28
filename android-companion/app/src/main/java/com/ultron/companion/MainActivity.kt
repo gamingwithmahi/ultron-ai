@@ -101,11 +101,12 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
                 setPadding(0, dp(6), 0, dp(8))
             })
-            val available = module.id == AssistantModuleId.CALLS || module.id == AssistantModuleId.DEVICE || module.id == AssistantModuleId.NOTIFICATIONS
+            val available = module.id == AssistantModuleId.CALLS || module.id == AssistantModuleId.DEVICE || module.id == AssistantModuleId.NOTIFICATIONS || module.id == AssistantModuleId.PRODUCTIVITY
             val stateText = when (module.id) {
                 AssistantModuleId.CALLS -> "FOUNDATION AVAILABLE"
                 AssistantModuleId.DEVICE -> "BASIC SETTINGS SHORTCUTS AVAILABLE"
                 AssistantModuleId.NOTIFICATIONS -> "OPT-IN LOCAL NOTIFICATION COUNTS"
+                AssistantModuleId.PRODUCTIVITY -> "LOCAL TASK MANAGER AVAILABLE"
                 else -> "PLANNED — NOT ACTIVE"
             }
             card.addView(label(stateText, 10f, if (available) 0xFF80DDAA.toInt() else 0xFFFFC979.toInt()).apply {
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
                     AssistantModuleId.CALLS -> showCallOptions()
                     AssistantModuleId.DEVICE -> showDeviceControls()
                     AssistantModuleId.NOTIFICATIONS -> showNotificationControls()
+                    AssistantModuleId.PRODUCTIVITY -> showProductivityTasks()
                     else -> showInfo(module.title, module.details)
                 }
             }
@@ -147,6 +149,66 @@ class MainActivity : Activity() {
         refreshStatus()
     }
 
+
+
+    private fun showProductivityTasks() {
+        val store = TaskStore(this)
+        fun renderTasks() {
+            val tasks = store.list()
+            val message = if (tasks.isEmpty()) {
+                "No tasks yet. Add your first task.\n\nTasks are stored only on this device."
+            } else {
+                tasks.joinToString("\n") { item ->
+                    val mark = if (item.isCompleted) "✓" else "○"
+                    "$mark  \${item.title}"
+                } + "\n\nStored only on this device."
+            }
+            AlertDialog.Builder(this)
+                .setTitle("ULTRON Tasks · \${tasks.size}")
+                .setMessage(message)
+                .setPositiveButton("ADD TASK") { _, _ -> showAddTask(store) { renderTasks() } }
+                .setNeutralButton("COMPLETE / REOPEN") { _, _ ->
+                    if (tasks.isEmpty()) showInfo("No tasks", "Add a task first.")
+                    else {
+                        val labels = tasks.map { item ->
+                            (if (item.isCompleted) "REOPEN" else "COMPLETE") + " · " + item.title
+                        }.toTypedArray()
+                        AlertDialog.Builder(this).setTitle("Update task status")
+                            .setItems(labels) { _, which ->
+                                val item = tasks[which]
+                                store.setCompleted(item.id, !item.isCompleted)
+                                renderTasks()
+                            }.setNegativeButton("CANCEL", null).show()
+                    }
+                }
+                .setNegativeButton("DELETE") { _, _ ->
+                    if (tasks.isEmpty()) showInfo("No tasks", "There are no tasks to delete.")
+                    else AlertDialog.Builder(this).setTitle("Delete task")
+                        .setItems(tasks.map { it.title }.toTypedArray()) { _, which ->
+                            store.delete(tasks[which].id)
+                            renderTasks()
+                        }.setNegativeButton("CANCEL", null).show()
+                }
+                .setOnDismissListener { store.close() }
+                .show()
+        }
+        renderTasks()
+    }
+
+    private fun showAddTask(store: TaskStore, onSaved: () -> Unit) {
+        val input = EditText(this).apply { hint = "What needs to be done?"; setSingleLine(true); maxLines = 1 }
+        AlertDialog.Builder(this).setTitle("Add a task").setView(input)
+            .setPositiveButton("SAVE") { _, _ ->
+                val title = TaskPolicy.normalizeTitle(input.text.toString())
+                if (title == null) showInfo("Invalid task", "Enter 1–\${TaskPolicy.MAX_TITLE_LENGTH} characters without control characters.")
+                else try {
+                    store.add(title)
+                    onSaved()
+                } catch (_: Exception) {
+                    showInfo("Could not save", "The task could not be saved locally. Please try again.")
+                }
+            }.setNegativeButton("CANCEL", null).show()
+    }
 
     private fun showNotificationControls() {
         val prefs = getSharedPreferences(NotificationIntelligence.PREFS, MODE_PRIVATE)
