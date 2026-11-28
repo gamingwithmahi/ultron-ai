@@ -22,11 +22,12 @@ const focusEngine=require("./lib/focus-sessions");
 const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
 const readiness=require("./lib/readiness");
+const privacyPolicy=require("./lib/privacy-settings");
 const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
-const sessions=new Map(),processStartedAt=process.hrtime.bigint();let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[]},writeQueue=Promise.resolve();
+const sessions=new Map(),processStartedAt=process.hrtime.bigint();let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],privacySettings:privacyPolicy.normalizePrivacySettings()},writeQueue=Promise.resolve();
 const pgSslMode=String(process.env.PGSSLMODE||"require").toLowerCase();
 if(!["verify-full","require","disable"].includes(pgSslMode))throw new Error("PGSSLMODE must be verify-full, require, or disable");
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:pgSslMode==="disable"?false:{rejectUnauthorized:pgSslMode==="verify-full"},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000}):null;
@@ -37,7 +38,7 @@ const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
-async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
+async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
 function audit(event,detail){store.audit.unshift({id:crypto.randomUUID(),event,detail:String(detail||"").slice(0,240),at:new Date().toISOString()});store.audit=store.audit.slice(0,300)}
 function notify(type,title,message){const item={id:crypto.randomUUID(),type:String(type).slice(0,32),title:String(title).slice(0,100),message:String(message||"").slice(0,240),createdAt:new Date().toISOString(),readAt:null};store.notifications.unshift(item);store.notifications=store.notifications.slice(0,150);return item}
 function equal(a,b){const x=Buffer.from(String(a||"")),y=Buffer.from(String(b||""));return x.length===y.length&&crypto.timingSafeEqual(x,y)}
@@ -159,7 +160,7 @@ app.get("/api/integrations/google/status",auth,async(_q,r)=>{
  r.set("Cache-Control","no-store");
  r.json({configured,storageReady:true,connections:result.rows,message:configured?"Google OAuth is ready":"Add Google OAuth secrets to the hosting environment"});
 });
-app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{
+app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
  const service=q.params.service;
  if(!["gmail","calendar"].includes(service))return r.status(404).send("Unknown Google service");
  if(!pool)return r.status(503).send("Google connection requires PostgreSQL.");
@@ -176,7 +177,7 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
  const cookie=cookies(q).ultron_google_oauth;
  r.clearCookie("ultron_google_oauth",{httpOnly:true,secure:SECURE,sameSite:"Lax",path:"/api/integrations/google/callback"});
  if(q.query.error)return r.redirect(302,"/?google=denied");
- if(!pool||!state||!cookie||!equal(state,cookie))return r.redirect(302,"/?google=invalid_state");
+ if(!pool||!state||!cookie||!equal(state,cookie))return r.redirect(302,"/admin?google=invalid_state");
  const stateResult=await pool.query("DELETE FROM ultron_google_oauth_states WHERE state_hash=$1 AND expires_at>NOW() RETURNING service",[googleStateHash(state)]);
  if(!stateResult.rowCount)return r.redirect(302,"/?google=expired_state");
  const service=stateResult.rows[0].service;
@@ -188,8 +189,8 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
   if(!profile.sub||!profile.email||profile.email_verified!==true)throw new Error("Google account identity could not be verified");
   await pool.query("INSERT INTO ultron_google_connections (service,encrypted_tokens,email,scopes,connected_at,updated_at) VALUES ($1,$2,$3,$4,NOW(),NOW()) ON CONFLICT (service) DO UPDATE SET encrypted_tokens=EXCLUDED.encrypted_tokens,email=EXCLUDED.email,scopes=EXCLUDED.scopes,connected_at=NOW(),updated_at=NOW()",[service,token.encrypted,profile.email,token.scopes]);
   audit("integration.google.connected",service+" connected with verified Google identity and read-only access");await persist();
-  r.redirect(302,"/?google=connected");
- }catch(error){audit("integration.google.failed",service+" OAuth callback failed");await persist();r.redirect(302,"/?google=failed")}
+  r.redirect(302,"/admin?google=connected");
+ }catch(error){audit("integration.google.failed",service+" OAuth callback failed");await persist();r.redirect(302,"/admin?google=failed")}
 });
 app.post("/api/integrations/google/:service/disconnect",auth,checkCsrf,async(q,r)=>{
  const service=q.params.service;
@@ -351,7 +352,7 @@ app.delete("/api/memory/:id",auth,checkCsrf,async(q,r)=>{
 });
 app.get("/api/audit",auth,(q,r)=>r.json({events:store.audit.slice(0,Math.min(Math.max(Number(q.query.limit)||50,1),100))}));
 app.get("/api/system/configuration",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({configuration:buildConfigurationReport(process.env)});});
-app.get("/api/security/center",auth,async(_q,r)=>{
+app.get("/api/privacy/settings",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({settings:privacyPolicy.normalizePrivacySettings(store.privacySettings)});});\napp.put("/api/privacy/settings",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{const result=privacyPolicy.validatePrivacySettings(q.body&&q.body.settings);if(result.error)return r.status(400).json({error:result.error,code:"INVALID_PRIVACY_SETTINGS"});const previous=store.privacySettings;store.privacySettings=result.value;audit("privacy.settings_updated","Operator updated privacy and data-access controls");try{await persist()}catch(error){store.privacySettings=previous;store.audit.shift();throw error}r.set("Cache-Control","no-store");r.json({ok:true,settings:store.privacySettings});});\napp.get("/api/security/center",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired)audit("approval.expired","Approval expired: "+item.title);await persist()}
  const approvalQueue={pending:store.approvals.filter(x=>x.status==="pending").length,approved:store.approvals.filter(x=>x.status==="approved").length,rejected:store.approvals.filter(x=>x.status==="rejected").length,expired:store.approvals.filter(x=>x.status==="expired").length};
@@ -372,7 +373,7 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
  ];
  const secureMode=SECURE;const report=readiness.buildReadinessReport({checks,secureMode});r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode,readiness:report});
 });
-app.get("/api/export",auth,async(_q,r)=>{
+app.get("/api/export",auth,async(_q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).dataExportEnabled)return r.status(403).json({error:"Data export is disabled in Privacy Controls",code:"PRIVACY_EXPORT_DISABLED"});
  const backup={format:"ultron-backup",schemaVersion:1,exportedAt:new Date().toISOString(),data:{approvals:store.approvals,audit:store.audit,tasks:store.tasks,memories:store.memories,notifications:store.notifications,focusSessions:store.focusSessions,reminders:store.reminders,workflows:store.workflows}};
  const stamp=new Date().toISOString().replace(/[:.]/g,"-");
  r.set("Cache-Control","no-store");r.set("Content-Type","application/json; charset=utf-8");r.set("Content-Disposition",'attachment; filename="ultron-backup-'+stamp+'.json"');r.send(JSON.stringify(backup,null,2));
@@ -397,7 +398,7 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  }
  catch(e){r.status(e.status||502).json({error:e.message||"Assistant provider unavailable"})}
 });
-app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{
+app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{\n if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).voiceFeaturesEnabled)return r.status(403).json({error:"Voice features are disabled in Privacy Controls",code:"PRIVACY_VOICE_DISABLED"});
  const text=typeof (q.body&&q.body.text)==="string"?q.body.text.trim():"";
  if(!text||text.length>1500)return r.status(400).json({error:"Voice text must contain between 1 and 1500 characters."});
  try{
@@ -410,7 +411,7 @@ app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{
  }catch(error){r.status(error.status||502).json({error:error.message||"Voice generation unavailable"});}
 });
 app.get("/api/status",(_q,r)=>r.json({status:"online",name:"ULTRON"}));
-app.use(express.static(path.join(__dirname,"public"),{extensions:["html"],maxAge:process.env.NODE_ENV==="production"?"1h":0,setHeaders(res,filePath){if(/\.(html|js|css)$/i.test(filePath))res.setHeader("Cache-Control","no-cache")}}));
+app.get("/",(_q,r)=>r.sendFile(path.join(__dirname,"public","landing.html")));\napp.get("/admin",(_q,r)=>r.sendFile(path.join(__dirname,"public","index.html")));\napp.get("/admin/",(_q,r)=>r.redirect(308,"/admin"));\napp.use(express.static(path.join(__dirname,"public"),{extensions:["html"],maxAge:process.env.NODE_ENV==="production"?"1h":0,setHeaders(res,filePath){if(/\.(html|js|css)$/i.test(filePath))res.setHeader("Cache-Control","no-cache")}}));
 app.use((q,r)=>q.path.startsWith("/api/")?r.status(404).json({error:"API route not found"}):r.status(404).type("text").send("Not found"));
 app.use((e,q,r,_n)=>{const status=httpSafety.errorStatus(e);console.error("Request error:",{method:q.method,path:q.path,status,errorName:String(e&&e.name||"Error").slice(0,80),errorCode:String(e&&e.code||"").slice(0,40)});if(r.headersSent)return; r.status(status).json({error:httpSafety.publicError(status)})});
 const productionConfigErrors=validateProductionEnvironment(process.env);
