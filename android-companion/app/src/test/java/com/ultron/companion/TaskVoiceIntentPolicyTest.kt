@@ -14,7 +14,7 @@ class TaskVoiceIntentPolicyTest {
 
     @Test fun parsesEnglishTaskWithoutReminder() {
         val parsed = TaskVoiceIntentPolicy.parse("add task Buy groceries", fixedNow)
-        assertEquals("buy groceries", parsed?.title)
+        assertEquals("Buy groceries", parsed?.title)
         assertNull(parsed?.dueAt)
     }
 
