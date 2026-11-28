@@ -39,6 +39,8 @@ class CallActivity : Activity() {
             root.addView(Button(this).apply { text = "ANSWER"; setOnClickListener { UltronInCallService.answer(); render() } })
             root.addView(Button(this).apply { text = "DECLINE"; setOnClickListener { UltronInCallService.reject(); finish() } })
         } else if (call != null && call.state != Call.STATE_DISCONNECTED) {
+            root.addView(Button(this).apply { text = "MUTE / UNMUTE"; setOnClickListener { UltronInCallService.toggleMute() } })
+            root.addView(Button(this).apply { text = "SPEAKER / EARPIECE"; setOnClickListener { UltronInCallService.toggleSpeaker() } })
             root.addView(Button(this).apply { text = "END CALL"; setOnClickListener { UltronInCallService.end(); finish() } })
         }
         setContentView(root)
