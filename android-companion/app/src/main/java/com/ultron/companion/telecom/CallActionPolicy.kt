@@ -20,7 +20,8 @@ object CallActionPolicy {
 
 /** UI-level permissions are stricter than Telecom's general state availability. */
 object CallUiPolicy {
-    fun canControlAudio(state: UltronCallState): Boolean = state == UltronCallState.ACTIVE
+    fun canControlAudio(state: UltronCallState, audioStateAvailable: Boolean): Boolean =
+        state == UltronCallState.ACTIVE && audioStateAvailable
 
     fun canEndCall(state: UltronCallState): Boolean =
         CallActionPolicy.isAllowed(state, UltronCallAction.END)
