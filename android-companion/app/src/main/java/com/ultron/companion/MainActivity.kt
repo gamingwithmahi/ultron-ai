@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             addView(listScroll, match())
             addView(Button(this@MainActivity).apply {
                 text = "ADD NEW TASK"
-                setOnClickListener { showAddTask(store) { renderTasks() } }
+                setOnClickListener { showAddTask(store, { renderTasks() }) }
             }, match())
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
