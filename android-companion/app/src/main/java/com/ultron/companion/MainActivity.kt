@@ -160,11 +160,11 @@ class MainActivity : Activity() {
             } else {
                 tasks.joinToString("\n") { item ->
                     val mark = if (item.isCompleted) "✓" else "○"
-                    "$mark  \${item.title}"
+                    "$mark  ${item.title}"
                 } + "\n\nStored only on this device."
             }
             AlertDialog.Builder(this)
-                .setTitle("ULTRON Tasks · \${tasks.size}")
+                .setTitle("ULTRON Tasks · ${tasks.size}")
                 .setMessage(message)
                 .setPositiveButton("ADD TASK") { _, _ -> showAddTask(store) { renderTasks() } }
                 .setNeutralButton("COMPLETE / REOPEN") { _, _ ->
@@ -200,7 +200,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Add a task").setView(input)
             .setPositiveButton("SAVE") { _, _ ->
                 val title = TaskPolicy.normalizeTitle(input.text.toString())
-                if (title == null) showInfo("Invalid task", "Enter 1–\${TaskPolicy.MAX_TITLE_LENGTH} characters without control characters.")
+                if (title == null) showInfo("Invalid task", "Enter 1–${TaskPolicy.MAX_TITLE_LENGTH} characters without control characters.")
                 else try {
                     store.add(title)
                     onSaved()
