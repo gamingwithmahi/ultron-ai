@@ -10,24 +10,28 @@ import java.util.UUID
 object CommandApprovalGate {
     private var pendingToken: String? = null
     private var pendingCommand: VoiceCommand? = null
+    private var pendingPayload: String = ""
 
     @Synchronized
-    fun issue(command: VoiceCommand): String {
+    fun issue(command: VoiceCommand, payload: String = ""): String {
         pendingToken = null
         pendingCommand = null
+        pendingPayload = ""
         if (command == VoiceCommand.UNKNOWN) return ""
         val token = UUID.randomUUID().toString()
         pendingToken = token
         pendingCommand = command
+        pendingPayload = payload
         return token
     }
 
     @Synchronized
-    fun consume(token: String, command: VoiceCommand): Boolean {
+    fun consume(token: String, command: VoiceCommand, payload: String = ""): Boolean {
         if (token.isBlank() || token != pendingToken) return false
-        val matches = command == pendingCommand && command != VoiceCommand.UNKNOWN
+        val matches = command == pendingCommand && payload == pendingPayload && command != VoiceCommand.UNKNOWN
         pendingToken = null
         pendingCommand = null
+        pendingPayload = ""
         return matches
     }
 }
