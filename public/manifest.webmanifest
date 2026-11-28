@@ -1,0 +1,15 @@
+{
+  "id": "/admin",
+  "name": "ULTRON Personal AI Command Center",
+  "short_name": "ULTRON",
+  "description": "Private, operator-controlled AI command center.",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050914",
+  "theme_color": "#050914",
+  "icons": [
+    { "src": "/ultron-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
