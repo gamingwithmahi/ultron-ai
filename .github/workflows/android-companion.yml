@@ -54,11 +54,11 @@ jobs:
 
       - name: Run Android unit tests
         working-directory: android-companion
-        run: gradle --no-daemon testDebugUnitTest
+        run: gradle --no-daemon --stacktrace testDebugUnitTest
 
       - name: Run Android Lint
         working-directory: android-companion
-        run: gradle --no-daemon lintDebug
+        run: gradle --no-daemon --stacktrace lintDebug
 
       - name: Assemble debug APK
         working-directory: android-companion
