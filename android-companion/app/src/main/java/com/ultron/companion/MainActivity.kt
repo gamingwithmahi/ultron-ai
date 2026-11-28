@@ -182,21 +182,33 @@ class MainActivity : Activity() {
         val raw = source?.getStringExtra(EXTRA_ASSISTANT_COMMAND) ?: return
         val token = source.getStringExtra(EXTRA_COMMAND_APPROVAL_TOKEN) ?: return
         val command = runCatching { VoiceCommand.valueOf(raw) }.getOrNull() ?: return
+        val taskTitle = source.getStringExtra(EXTRA_TASK_TITLE)
+        val taskDueAt = source.getLongExtra(EXTRA_TASK_DUE_AT, 0L).takeIf { it > 0L }
         source.removeExtra(EXTRA_ASSISTANT_COMMAND)
         source.removeExtra(EXTRA_COMMAND_APPROVAL_TOKEN)
-        if (!CommandApprovalGate.consume(token, command)) return
-        executeAssistantCommand(command)
+        source.removeExtra(EXTRA_TASK_TITLE)
+        source.removeExtra(EXTRA_TASK_DUE_AT)
+        val payload = if (command == VoiceCommand.CREATE_TASK && taskTitle != null) {
+            TaskVoiceIntentPolicy.approvalPayload(taskTitle, taskDueAt)
+        } else ""
+        if (command == VoiceCommand.CREATE_TASK && TaskPolicy.normalizeTitle(taskTitle.orEmpty()) == null) return
+        if (taskDueAt != null && !TaskReminderPolicy.isFuture(taskDueAt, System.currentTimeMillis())) return
+        if (!CommandApprovalGate.consume(token, command, payload)) return
+        executeAssistantCommand(command, taskTitle, taskDueAt)
     }
 
-    private fun executeAssistantCommand(command: VoiceCommand) {
-        val memoryStore = LocalMemoryStore(this)
-        try {
-            memoryStore.recordApprovedCommand(command)
-        } finally {
-            memoryStore.close()
+    private fun executeAssistantCommand(command: VoiceCommand, taskTitle: String? = null, taskDueAt: Long? = null) {
+        if (command != VoiceCommand.CREATE_TASK) {
+            val memoryStore = LocalMemoryStore(this)
+            try {
+                memoryStore.recordApprovedCommand(command)
+            } finally {
+                memoryStore.close()
+            }
         }
         when (command) {
             VoiceCommand.SHOW_TASKS -> showProductivityTasks()
+            VoiceCommand.CREATE_TASK -> showProductivityTasks(taskTitle, taskDueAt)
             VoiceCommand.OPEN_DEVICE_SETTINGS -> openSystemSettings(
                 android.provider.Settings.ACTION_SETTINGS,
                 "System settings"
@@ -204,13 +216,13 @@ class MainActivity : Activity() {
             VoiceCommand.SHOW_PRIVACY -> startActivity(Intent(this, PrivacyCenterActivity::class.java))
             VoiceCommand.HELP -> showInfo(
                 "Supported commands",
-                "English: show tasks, open settings, privacy, help.\nবাংলা: আমার কাজ, কাজ দেখাও, সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
+                "English: show tasks, add task [title], remind me to [task] tomorrow at 9 am, open settings, privacy, help.\\nবাংলা: আমার কাজ, নতুন কাজ [নাম], আগামীকাল সকাল ৯টায় [কাজ], সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
             )
             VoiceCommand.UNKNOWN -> showInfo("Command blocked", "This command is not on the safe allowlist.")
         }
     }
 
-    private fun showProductivityTasks() {
+    private fun showProductivityTasks(initialTaskTitle: String? = null, initialTaskDueAt: Long? = null) {
         val store = TaskStore(this)
         var activeFilter = TaskQueryPolicy.FILTER_ALL
         val search = EditText(this).apply {
@@ -434,13 +446,27 @@ class MainActivity : Activity() {
             .setNegativeButton("CLOSE", null)
             .setOnDismissListener { store.close() }
             .show()
+        if (!initialTaskTitle.isNullOrBlank()) {
+            showAddTask(store, { renderTasks() }, initialTaskTitle, initialTaskDueAt)
+        }
     }
 
-    private fun showAddTask(store: TaskStore, onSaved: () -> Unit) {
-        val input = EditText(this).apply { hint = "What needs to be done?"; setSingleLine(true) }
-        var reminderAt: Long? = null
+    private fun showAddTask(
+        store: TaskStore,
+        onSaved: () -> Unit,
+        initialTitle: String = "",
+        initialDueAt: Long? = null
+    ) {
+        val input = EditText(this).apply {
+            hint = "What needs to be done?"
+            setSingleLine(true)
+            setText(initialTitle)
+            setSelection(text.length)
+        }
+        var reminderAt: Long? = initialDueAt
         val reminderLabel = TextView(this).apply {
-            text = "No reminder selected"
+            text = reminderAt?.let { "Reminder preview: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", it) }
+                ?: "No reminder selected"
             setTextColor(0xFFB1C6D4.toInt())
             setPadding(dp(4), dp(8), dp(4), dp(4))
         }
@@ -476,7 +502,17 @@ class MainActivity : Activity() {
                 val title = TaskPolicy.normalizeTitle(input.text.toString())
                 if (title == null) showInfo("Invalid task", "Enter 1–120 characters without control characters.")
                 else try {
+                    if (reminderAt != null && !TaskReminderPolicy.isFuture(reminderAt!!, System.currentTimeMillis())) {
+                        showInfo("Invalid reminder", "Choose a future reminder time or remove it.")
+                        return@setPositiveButton
+                    }
                     val id = store.add(title, reminderAt)
+                    val memoryStore = LocalMemoryStore(this)
+                    try {
+                        memoryStore.recordApprovedCommand(VoiceCommand.CREATE_TASK)
+                    } finally {
+                        memoryStore.close()
+                    }
                     onSaved()
                     val due = reminderAt
                     if (due != null) {
@@ -765,6 +801,8 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_ASSISTANT_COMMAND = "com.ultron.companion.EXTRA_ASSISTANT_COMMAND"
         const val EXTRA_COMMAND_APPROVAL_TOKEN = "com.ultron.companion.EXTRA_COMMAND_APPROVAL_TOKEN"
+        const val EXTRA_TASK_TITLE = "com.ultron.companion.EXTRA_TASK_TITLE"
+        const val EXTRA_TASK_DUE_AT = "com.ultron.companion.EXTRA_TASK_DUE_AT"
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATION_PERMISSION = 702
