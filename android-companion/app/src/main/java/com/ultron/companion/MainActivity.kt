@@ -189,7 +189,12 @@ class MainActivity : Activity() {
     }
 
     private fun executeAssistantCommand(command: VoiceCommand) {
-        LocalMemoryStore(this).recordApprovedCommand(command)
+        val memoryStore = LocalMemoryStore(this)
+        try {
+            memoryStore.recordApprovedCommand(command)
+        } finally {
+            memoryStore.close()
+        }
         when (command) {
             VoiceCommand.SHOW_TASKS -> showProductivityTasks()
             VoiceCommand.OPEN_DEVICE_SETTINGS -> openSystemSettings(
