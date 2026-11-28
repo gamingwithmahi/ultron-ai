@@ -190,6 +190,13 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   assert.equal(reviewedApproval.executionEnabled, false);
   assert.equal(reviewedApproval.executionStatus, "not_executed");
 
+  const auditIntegrity = await request(baseUrl, "/api/audit/integrity", { cookies: authenticatedCookies });
+  assert.equal(auditIntegrity.status, 200);
+  const integrity = (await auditIntegrity.json()).integrity;
+  assert.equal(integrity.ok, true);
+  assert.ok(integrity.checked >= 2);
+  assert.equal(integrity.legacyEvents, 0);
+
   const logout = await request(baseUrl, "/api/auth/logout", {
     method: "POST",
     cookies: authenticatedCookies,
