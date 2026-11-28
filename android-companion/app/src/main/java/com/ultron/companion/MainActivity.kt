@@ -153,9 +153,13 @@ class MainActivity : Activity() {
         val allowed = NotificationIntelligence.allowedPackages(prefs)
         val count = prefs.getLong(NotificationIntelligence.KEY_COUNT, 0L)
         val lastPackage = prefs.getString(NotificationIntelligence.KEY_LAST_PACKAGE, "None") ?: "None"
-        val summary = "Captured notification content: NONE\\nOnly event counts for allowlisted apps are stored locally.\\n\\nAllowed packages: " +
-            if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
-            "\\n\\nEvents counted: $count\\nLast source: $lastPackage"
+        val summary = buildString {
+            append("Captured notification content: NONE\\n")
+            append("Only event counts for allowlisted apps are stored locally.\\n\\n")
+            append("Allowed packages: ")
+            append(if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", "))
+            append("\\n\\nEvents counted: $count\\nLast source: $lastPackage")
+        }
 
         val packageInput = EditText(this).apply {
             hint = "Example: com.whatsapp"
@@ -185,15 +189,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("CLOSE", null)
             .create()
-        dialog.setOnShowListener {
-            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "CLEAR COUNTS") {
-                prefs.edit()
-                    .putLong(NotificationIntelligence.KEY_COUNT, 0L)
-                    .remove(NotificationIntelligence.KEY_LAST_PACKAGE)
-                    .apply()
-                showInfo("Local counters cleared", "Notification event counters were cleared from this device.")
-            }
-        }
         dialog.show()
     }
 
