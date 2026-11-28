@@ -32,10 +32,19 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Pending future reminders are restored after device reboot; completing or deleting a task cancels its scheduled reminder.
 - Reminder delivery can be delayed by Android power management and is not guaranteed at an exact minute.
 
+## Voice foundation (early implementation)
+- Dashboard opens a dedicated push-to-talk voice screen.
+- Microphone permission is requested only after the user taps Start Listening.
+- Recognition uses Android's on-device SpeechRecognizer on Android 12+ only; no network recognizer fallback is used.
+- Bengali (bn-BD) and English (en-US) can be selected, but language support depends on the device's installed offline recognition model.
+- If on-device recognition is unavailable, the voice button remains disabled and the app explains why.
+- Spoken responses select an installed non-network Text-to-Speech voice only; if none is available, ULTRON asks the user to install an offline voice.
+- Recognized commands are classified locally by an exact allowlist. This release does not execute voice commands or upload audio.
+
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
 - No call recording or microphone capture.
-- No contacts harvesting, call-log reading, SMS access, accessibility service, or Internet permission.
+- No contacts harvesting, call-log reading, SMS access, accessibility service, or Internet permission. Microphone permission is declared for the opt-in voice screen and is requested only when the user starts it.
 - No remote command execution or transmission of call metadata to ULTRON servers.
 - Emergency-call behavior must remain delegated to Android/system telephony and requires device-level validation.
 
