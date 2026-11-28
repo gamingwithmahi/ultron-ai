@@ -24,6 +24,15 @@ class CommandApprovalGateTest {
         assertTrue(CommandApprovalGate.consume(newToken, VoiceCommand.HELP))
     }
 
+    @Test fun tokenIsBoundToExactTaskPayload() {
+        val payload = TaskVoiceIntentPolicy.approvalPayload("Buy milk", 123456L)
+        val token = CommandApprovalGate.issue(VoiceCommand.CREATE_TASK, payload)
+        assertFalse(CommandApprovalGate.consume(token, VoiceCommand.CREATE_TASK, TaskVoiceIntentPolicy.approvalPayload("Buy eggs", 123456L)))
+        assertFalse(CommandApprovalGate.consume(token, VoiceCommand.CREATE_TASK, payload))
+        val secondToken = CommandApprovalGate.issue(VoiceCommand.CREATE_TASK, payload)
+        assertTrue(CommandApprovalGate.consume(secondToken, VoiceCommand.CREATE_TASK, payload))
+    }
+
     @Test fun unknownCommandCannotReceiveApproval() {
         assertFalse(CommandApprovalGate.issue(VoiceCommand.UNKNOWN).isNotBlank())
         assertFalse(CommandApprovalGate.consume("", VoiceCommand.UNKNOWN))
