@@ -1,0 +1,139 @@
+package com.ultron.companion
+
+import android.Manifest
+import android.app.Activity
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.telecom.TelecomManager
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+
+class MainActivity : Activity() {
+    private lateinit var status: TextView
+    private lateinit var number: EditText
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        render()
+        handleDialIntent(intent)
+        requestNotificationPermissionIfNeeded()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDialIntent(intent)
+    }
+
+    private fun render() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 36, 28, 36)
+            setBackgroundColor(0xFF07111D.toInt())
+        }
+        root.addView(label("ULTRON", 30f, 0xFF67E8F9.toInt()))
+        root.addView(label("ANDROID COMPANION  •  CALL CONTROL", 12f))
+        status = label("", 14f, 0xFF9AD9E8.toInt()).apply { setPadding(0, 22, 0, 22) }
+        root.addView(status)
+        root.addView(Button(this).apply {
+            text = "SET AS DEFAULT PHONE APP"
+            setOnClickListener { requestDialerRole() }
+        }, match())
+        number = EditText(this).apply {
+            hint = "Phone number"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF7893A5.toInt())
+        }
+        root.addView(number, match())
+        root.addView(Button(this).apply {
+            text = "PLACE CALL"
+            setOnClickListener { placeCall(number.text.toString()) }
+        }, match())
+        root.addView(Button(this).apply {
+            text = "CHECK CALL PERMISSIONS"
+            setOnClickListener { requestCallPermission() }
+        }, match())
+        root.addView(label("Calls are not auto-answered in this initial build. Emergency calls always use the system dialer.", 12f, 0xFF8FA9B8.toInt()).apply {
+            setPadding(0, 24, 0, 0)
+        })
+        setContentView(root)
+        refreshStatus()
+    }
+
+    private fun label(value: String, size: Float, color: Int = 0xFFE8F7FF.toInt()) =
+        TextView(this).apply { text = value; textSize = size; setTextColor(color); gravity = Gravity.CENTER }
+
+    private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 }
+
+    private fun requestDialerRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roles = getSystemService(RoleManager::class.java)
+            if (!roles.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), REQUEST_DIALER_ROLE)
+            } else refreshStatus()
+        }
+    }
+
+    @Deprecated("Android role selection callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_DIALER_ROLE) refreshStatus()
+    }
+
+    private fun refreshStatus() {
+        val isDefault = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
+        status.text = if (isDefault) "PHONE ROLE: ACTIVE" else "PHONE ROLE: NOT ENABLED — choose ULTRON as default phone app"
+    }
+
+    private fun requestCallPermission() {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQUEST_CALL_PERMISSION)
+        }
+    }
+
+    private fun placeCall(raw: String) {
+        val value = raw.trim()
+        if (value.isBlank()) { number.error = "Enter a phone number"; return }
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestCallPermission()
+            return
+        }
+        try {
+            val telecom = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            telecom.placeCall(Uri.fromParts("tel", value, null), Bundle())
+        } catch (_: SecurityException) {
+            status.text = "Call permission denied. Use the system dialer or grant permission."
+        } catch (_: Exception) {
+            status.text = "Could not start call. Check SIM and phone service."
+        }
+    }
+
+    private fun handleDialIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_DIAL) number.setText(intent.data?.schemeSpecificPart.orEmpty())
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    companion object {
+        private const val REQUEST_DIALER_ROLE = 700
+        private const val REQUEST_CALL_PERMISSION = 701
+        private const val REQUEST_NOTIFICATIONS = 702
+    }
+}
