@@ -35,6 +35,8 @@ class PrivacyCenterActivity : Activity() {
             "Notification access is optional and user-controlled in Android Settings. The current foundation stores limited notification event metadata rather than message contents.")
         section(content, "COMMAND SAFETY",
             "Commands are matched against a fixed local allowlist. Unknown commands are ignored. Voice navigation requires an explicit Execute tap. Messaging, financial transfers, trading, file deletion and arbitrary shell commands are not available.")
+        section(content, "LOCAL MEMORY",
+            "Approved command history is OFF by default. If you enable it in Local Memory, ULTRON stores only the command category and timestamp after you approve a supported action. Raw speech transcripts and audio are not stored. You can disable saving or clear the history at any time.")
         section(content, "NETWORK & THIRD-PARTY SERVICES",
             "The Android companion currently has no Internet permission and does not connect to a ULTRON cloud service. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
         content.addView(Button(this).apply {
