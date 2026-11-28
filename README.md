@@ -121,3 +121,13 @@ See [SECURITY.md](SECURITY.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [d
 
 ## License
 All rights reserved.
+
+
+## Progressive Web App (PWA)
+- The authenticated command center at `/admin` declares an installable web app manifest and ULTRON icon.
+- On supported secure origins, the browser registers a service worker for a small, explicit public-asset allowlist.
+- Only the public stylesheet, application script, icon, and manifest are eligible for offline asset caching.
+- Navigation documents, login/session responses, API responses, operator records, and non-GET requests are never cached by the service worker.
+- The PWA is not an offline AI system: authentication, chat, database-backed features, and all API operations still require the server.
+- Browser installation availability and behavior depend on the browser and operating system. Use the browser's own Install or Add to Home Screen option when offered.
+- PWA privacy boundaries and manifest wiring are covered by `tests/pwa.test.js`.
