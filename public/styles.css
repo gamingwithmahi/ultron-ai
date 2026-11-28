@@ -138,3 +138,6 @@ button:disabled{cursor:not-allowed}
   .top-actions .clock{display:none}
 }
 @media(prefers-reduced-motion:reduce){.skip-link{transition:none}}
+
+.approval-execution-note{margin-top:9px;padding:7px 9px;border:1px solid #e7c47735;background:#e7c4770b;color:#e7c477;font:600 8px Orbitron,sans-serif;letter-spacing:.55px}
+.approval-digest{display:block;margin-top:7px;color:#6686a4;font:600 8px Orbitron,sans-serif;letter-spacing:.45px;overflow-wrap:anywhere}
