@@ -105,7 +105,7 @@ class UltronInCallService : InCallService() {
         }
 
         fun reject() {
-            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.reject(false, null)
+            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.disconnect()
         }
 
         fun end() {
