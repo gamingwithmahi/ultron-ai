@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -81,10 +82,16 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             isFocusable = false
             isClickable = true
-            setOnClickListener { showInfo("Assistant command", "The command engine and Bengali/English voice interface are scheduled for the next build phase. No microphone is active in this version.") }
+            setOnClickListener {
+                showInfo("Assistant command", "The command engine and Bengali/English voice interface are not implemented yet. No microphone is active in this version.")
+            }
         }
         content.addView(command, match().apply { bottomMargin = dp(10) })
-        content.addView(actionButton("START VOICE ASSISTANT", "VOICE ASSISTANT", "Push-to-talk, speech recognition and spoken replies are not implemented in this build yet. Microphone access will be requested only when this feature is introduced and enabled by you."), match())
+        content.addView(actionButton(
+            "START VOICE ASSISTANT",
+            "Voice assistant",
+            "Push-to-talk, speech recognition and spoken replies are not implemented yet. Microphone access will be requested only when this feature is introduced and enabled by you."
+        ), match())
 
         content.addView(sectionTitle("PERSONAL ASSISTANT MODULES"))
         AssistantModuleCatalog.modules.forEach { module ->
@@ -94,24 +101,40 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
                 setPadding(0, dp(6), 0, dp(8))
             })
-            val stateText = if (module.id == AssistantModuleId.CALLS) "FOUNDATION AVAILABLE" else "PLANNED — NOT ACTIVE"
-            card.addView(label(stateText, 10f, if (module.id == AssistantModuleId.CALLS) 0xFF80DDAA.toInt() else 0xFFFFC979.toInt()).apply {
+            val available = module.id == AssistantModuleId.CALLS || module.id == AssistantModuleId.DEVICE
+            val stateText = when (module.id) {
+                AssistantModuleId.CALLS -> "FOUNDATION AVAILABLE"
+                AssistantModuleId.DEVICE -> "BASIC SETTINGS SHORTCUTS AVAILABLE"
+                else -> "PLANNED — NOT ACTIVE"
+            }
+            card.addView(label(stateText, 10f, if (available) 0xFF80DDAA.toInt() else 0xFFFFC979.toInt()).apply {
                 gravity = Gravity.START
             })
             card.setOnClickListener {
-                if (module.id == AssistantModuleId.CALLS) showCallOptions()
-                else showInfo(module.title, module.details)
+                when (module.id) {
+                    AssistantModuleId.CALLS -> showCallOptions()
+                    AssistantModuleId.DEVICE -> showDeviceControls()
+                    else -> showInfo(module.title, module.details)
+                }
             }
             content.addView(card, match().apply { bottomMargin = dp(10) })
         }
 
         content.addView(sectionTitle("PRIVACY & SAFETY"))
         content.addView(label(
-            "No background microphone capture. No silent message sending. No call recording. Sensitive actions will require a clear preview and your approval. Features remain inactive until implemented and explicitly enabled.",
+            "No background microphone capture. No silent message sending. No call recording. Sensitive actions require a clear preview and your approval. Features remain inactive until implemented and explicitly enabled.",
             13f, 0xFFB1C6D4.toInt()
         ).apply { gravity = Gravity.START; setPadding(0, 0, 0, dp(14)) })
-        content.addView(actionButton("DEFAULT PHONE APP SETTINGS", "Phone role", "Choose ULTRON as the default phone app only if you want to use its call interface."), match())
-        content.addView(actionButton("PRIVACY & PERMISSIONS", "Privacy controls", "This build has no in-app permission dashboard yet. Android system settings remain the source of truth for granted permissions."), match())
+        content.addView(actionButton(
+            "DEFAULT PHONE APP SETTINGS",
+            "Phone role",
+            "Choose ULTRON as the default phone app only if you want to use its call interface."
+        ), match())
+        content.addView(actionButton(
+            "APP PERMISSION SETTINGS",
+            "App settings",
+            "Open Android's system page for ULTRON permissions and app controls."
+        ), match())
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -120,6 +143,28 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshStatus()
+    }
+
+    private fun showDeviceControls() {
+        val actions = DeviceSettingCatalog.actions
+        AlertDialog.Builder(this)
+            .setTitle("Device controls")
+            .setMessage("Choose a system settings panel. Android keeps final control of protected device features.")
+            .setItems(actions.map { it.title }.toTypedArray()) { _, which ->
+                openSystemSettings(actions[which].intentAction, actions[which].title)
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun openSystemSettings(action: String, label: String) {
+        try {
+            startActivity(Intent(action))
+        } catch (_: ActivityNotFoundException) {
+            showInfo("Not available", "Android did not provide the $label settings screen on this device.")
+        } catch (_: SecurityException) {
+            showInfo("Access restricted", "Android restricted access to $label settings. Open it manually from system Settings.")
+        }
     }
 
     private fun showCallOptions() {
@@ -132,16 +177,21 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showDialDialog() {
+    private fun showDialDialog(initialNumber: String = "") {
         val input = EditText(this).apply {
             hint = "Phone number"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setText(initialNumber)
+            setSelection(text.length)
         }
         AlertDialog.Builder(this)
-            .setTitle("Place a call")
+            .setTitle("Review number and place a call")
             .setView(input)
-            .setPositiveButton("CONTINUE") { _, _ -> placeCall(input.text.toString()) }
-            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CONTINUE") { _, _ ->
+                pendingDialNumber = null
+                placeCall(input.text.toString())
+            }
+            .setNegativeButton("CANCEL") { _, _ -> pendingDialNumber = null }
             .show()
     }
 
@@ -152,7 +202,25 @@ class MainActivity : Activity() {
     private fun actionButton(text: String, title: String, message: String) = Button(this).apply {
         this.text = text
         setOnClickListener {
-            if (title == "Phone role") requestDialerRole() else showInfo(title, message)
+            when (title) {
+                "Phone role" -> requestDialerRole()
+                "App settings" -> openSystemSettings(
+                    "android.settings.APPLICATION_DETAILS_SETTINGS",
+                    "App settings",
+                    Uri.parse("package:$packageName")
+                )
+                else -> showInfo(title, message)
+            }
+        }
+    }
+
+    private fun openSystemSettings(action: String, label: String, uri: Uri) {
+        try {
+            startActivity(Intent(action, uri))
+        } catch (_: ActivityNotFoundException) {
+            showInfo("Not available", "Android did not provide the $label screen.")
+        } catch (_: SecurityException) {
+            showInfo("Access restricted", "Android restricted access to $label.")
         }
     }
 
@@ -197,9 +265,9 @@ class MainActivity : Activity() {
         val isDefault = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
         status.text = if (isDefault) {
-            "PHONE MODULE: DEFAULT DIALER ENABLED\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: DEFAULT DIALER ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
         } else {
-            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
         }
     }
 
@@ -247,13 +315,17 @@ class MainActivity : Activity() {
     private fun handleDialIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_DIAL) {
             val dialString = intent.data?.schemeSpecificPart.orEmpty()
-            if (PhoneNumberPolicy.isValid(dialString)) {\n                pendingDialNumber = dialString\n                showInfo("Dial request received", "The number is ready for review. Open the Calls module and tap Open Dialer to continue.")\n            }
+            if (PhoneNumberPolicy.isValid(dialString)) {
+                pendingDialNumber = dialString
+                showInfo("Dial request received", "The number is ready for review. Open the Calls module and tap Open Dialer to continue.")
+            }
         }
     }
 
     companion object {
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
-        private const val STATE_PENDING_CALL = "pending_call_number"\n        private const val STATE_PENDING_DIAL = "pending_dial_number"
+        private const val STATE_PENDING_CALL = "pending_call_number"
+        private const val STATE_PENDING_DIAL = "pending_dial_number"
     }
 }
