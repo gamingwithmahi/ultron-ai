@@ -35,6 +35,9 @@ class TaskStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
 
     fun add(title: String, dueAt: Long? = null): Long {
         val safeTitle = requireNotNull(TaskPolicy.normalizeTitle(title)) { "Invalid task title" }
+        require(dueAt == null || TaskReminderPolicy.isFuture(dueAt, System.currentTimeMillis())) {
+            "Reminder time must be in the future"
+        }
         val values = ContentValues().apply {
             put("title", safeTitle)
             put("created_at", System.currentTimeMillis())
