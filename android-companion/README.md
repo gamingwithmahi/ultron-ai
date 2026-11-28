@@ -72,3 +72,11 @@ This is an engineering baseline, not a Play-approved release. Before release, va
 
 ## Privacy
 The app requests no Internet, contacts, SMS, call-log, microphone, accessibility, or all-files permissions. Phone number display is local to the call UI. No call metadata is sent to ULTRON servers in this phase.
+
+## Safe command routing (early implementation)
+- The dashboard text command field and push-to-talk voice screen share the same exact-phrase `VoiceCommandPolicy` allowlist.
+- Voice recognition only proposes a typed command; the user must tap **Execute Recognized Command** before ULTRON navigates.
+- Supported navigation: open local Task Manager, Android system Settings, ULTRON privacy information, and help.
+- Unknown, oversized, or unsupported text is rejected without execution.
+- The command router does not send messages, place calls, delete files, change protected settings, transfer money, or trade.
+- This is deterministic local command routing, not an LLM agent or unrestricted automation engine.
