@@ -18,6 +18,11 @@ class UltronInCallService : InCallService() {
         createCallChannel()
     }
 
+    override fun onCallAudioStateChanged(audioState: android.telecom.CallAudioState) {
+        super.onCallAudioStateChanged(audioState)
+        currentAudioState = audioState
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         calls.add(call)
@@ -83,7 +88,7 @@ class UltronInCallService : InCallService() {
             .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
             .setContentText(handle)
             .setCategory(Notification.CATEGORY_CALL)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(incoming)
             .setContentIntent(content)
             .setAutoCancel(false)
@@ -99,6 +104,24 @@ class UltronInCallService : InCallService() {
             private set
         @Volatile var activeService: UltronInCallService? = null
             private set
+
+        @Volatile var currentAudioState: android.telecom.CallAudioState? = null
+            private set
+
+        fun toggleMute() {
+            val service = activeService ?: return
+            val current = currentAudioState ?: return
+            service.setMuted(!current.isMuted)
+        }
+
+        fun toggleSpeaker() {
+            val service = activeService ?: return
+            val current = currentAudioState ?: return
+            val target = if (current.route == android.telecom.CallAudioState.ROUTE_SPEAKER) {
+                android.telecom.CallAudioState.ROUTE_EARPIECE
+            } else android.telecom.CallAudioState.ROUTE_SPEAKER
+            if (current.supportedRouteMask and target != 0) service.setAudioRoute(target)
+        }
 
         fun answer() {
             activeCall?.takeIf { it.state == Call.STATE_RINGING }?.answer(0)
