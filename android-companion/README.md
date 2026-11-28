@@ -88,3 +88,11 @@ The app requests no Internet, contacts, SMS, call-log, accessibility, or all-fil
 - TTS selects only an installed offline voice matching the selected language. It does not silently substitute an online voice or a different language.
 - Voice recognition is stopped when the voice Activity leaves the foreground, and recognizer/TTS resources are released when the Activity is destroyed.
 - Bengali speech output is not guaranteed: it requires a compatible installed offline Bengali voice on the device.
+
+## Local Memory and approved-command history
+- Local Memory is OFF by default and is controlled in the in-app Memory Center.
+- When enabled, only a supported command category and timestamp are stored, and only after the user explicitly approves/runs that command.
+- Raw voice audio, recognized speech transcripts, unknown commands, and message contents are never written to this history.
+- History is private to the app's local SQLite database; no cloud sync or Internet access is used.
+- Retention is limited to 30 days and at most 100 entries. Users can disable future saving or clear all entries from Memory Center.
+- This is an opt-in activity log, not a semantic conversational memory or an AI model that learns personal facts.
