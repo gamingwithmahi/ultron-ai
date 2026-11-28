@@ -353,3 +353,30 @@ $("workflow-list")?.addEventListener("change",async e=>{const x=e.target.closest
 $("workflow-list")?.addEventListener("click",async e=>{const p=e.target.closest("[data-workflow-pause]"),r=e.target.closest("[data-workflow-resume]");if(!p&&!r)return;try{await api("/api/workflows/"+encodeURIComponent((p||r).dataset.workflowPause||(p||r).dataset.workflowResume),{method:"PATCH",body:JSON.stringify({status:p?"paused":"active"})});await refreshOperationsAll();toast("WORKFLOW UPDATED")}catch(x){toast(x.message)}});
 
 initializeAuth();
+
+// Accessible, compact navigation for phones. Navigation is local-only.
+(()=>{
+  const sidebar=document.querySelector(".sidebar");
+  const toggle=document.getElementById("mobile-nav-toggle");
+  if(!sidebar||!toggle)return;
+  const close=()=>{
+    sidebar.classList.remove("mobile-nav-open");
+    toggle.setAttribute("aria-expanded","false");
+    toggle.setAttribute("aria-label","Open navigation");
+    toggle.querySelector(".mobile-nav-label").textContent="MENU";
+  };
+  toggle.addEventListener("click",()=>{
+    const open=!sidebar.classList.contains("mobile-nav-open");
+    sidebar.classList.toggle("mobile-nav-open",open);
+    toggle.setAttribute("aria-expanded",String(open));
+    toggle.setAttribute("aria-label",open?"Close navigation":"Open navigation");
+    toggle.querySelector(".mobile-nav-label").textContent=open?"CLOSE":"MENU";
+  });
+  sidebar.querySelectorAll(".nav-link").forEach(link=>link.addEventListener("click",()=>{
+    sidebar.querySelectorAll(".nav-link").forEach(item=>item.classList.remove("active"));
+    link.classList.add("active");
+    close();
+  }));
+  document.addEventListener("keydown",event=>{if(event.key==="Escape")close()});
+  window.addEventListener("resize",()=>{if(window.innerWidth>760)close()},{passive:true});
+})();
