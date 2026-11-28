@@ -103,3 +103,5 @@
 
 :where(a,button,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 button:disabled{cursor:not-allowed}
+
+.account-security-form{margin:14px 18px 18px;padding:14px;border:1px solid var(--line);background:#071323}.account-security-heading{display:grid;gap:5px}.account-security-heading b{font:600 9px Orbitron,sans-serif;letter-spacing:1px;color:#bfeaff}.account-security-heading small{font:11px Rajdhani,sans-serif;color:var(--muted)}.account-security-form .workspace-form{margin:12px 0 0}.account-security-form .primary-button{width:100%;white-space:normal}.account-security-form .auth-error{min-height:16px}
