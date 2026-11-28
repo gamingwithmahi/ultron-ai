@@ -27,7 +27,13 @@ function setCookies(response) {
 }
 
 function cookieHeader(values) {
-  return values.map(value => value.split(";", 1)[0]).join("; ");
+  const jar = new Map();
+  for (const value of values) {
+    const pair = value.split(";", 1)[0];
+    const separator = pair.indexOf("=");
+    if (separator > 0) jar.set(pair.slice(0, separator), pair.slice(separator + 1));
+  }
+  return [...jar].map(([name, value]) => name + "=" + value).join("; ");
 }
 
 function csrfFrom(values) {
