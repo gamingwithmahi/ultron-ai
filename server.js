@@ -297,15 +297,18 @@ app.post("/api/jobs",auth,checkCsrf,async(q,r)=>{
  r.status(201).json({job:result.rows[0]});
 });
 app.get("/api/memory",auth,(q,r)=>{
- const result=memorySearch.searchMemories(store.memories,{query:q.query.query||q.query.q||"",category:q.query.category||"all",limit:q.query.limit||100,offset:q.query.offset||0,from:q.query.from,to:q.query.to,pinned:q.query.pinned});
+ const result=memorySearch.searchMemories(store.memories,{query:q.query.query||q.query.q||"",category:q.query.category||"all",limit:q.query.limit||100,offset:q.query.offset||0,from:q.query.from,to:q.query.to,pinned:q.query.pinned,includeArchived:q.query.includeArchived==="true"});
  if(result.error)return r.status(400).json({error:result.error});
  r.set("Cache-Control","no-store");r.json(result);
 });
 app.get("/api/memory/stats",auth,(_q,r)=>{
  r.set("Cache-Control","no-store");r.json({stats:memoryRecords.buildMemoryStats(store.memories)});
 });
+app.get("/api/memory/duplicates",auth,(_q,r)=>{
+ r.set("Cache-Control","no-store");r.json({candidates:memoryRecords.duplicateCandidates(store.memories),automaticChanges:false});
+});
 app.get("/api/memory/search",auth,(q,r)=>{
- const result=memorySearch.searchMemories(store.memories,{query:q.query.query||q.query.q||"",category:q.query.category||"all",limit:q.query.limit||20,offset:q.query.offset||0,from:q.query.from,to:q.query.to,pinned:q.query.pinned});
+ const result=memorySearch.searchMemories(store.memories,{query:q.query.query||q.query.q||"",category:q.query.category||"all",limit:q.query.limit||20,offset:q.query.offset||0,from:q.query.from,to:q.query.to,pinned:q.query.pinned,includeArchived:q.query.includeArchived==="true"});
  if(result.error)return r.status(400).json({error:result.error});
  r.set("Cache-Control","no-store");r.json(result);
 });
@@ -319,10 +322,23 @@ app.post("/api/memory",auth,checkCsrf,async(q,r)=>{
 });
 app.patch("/api/memory/:id",auth,checkCsrf,async(q,r)=>{
  const item=store.memories.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Memory not found"});
+ if(item.archivedAt)return r.status(409).json({error:"Restore this memory before editing it"});
  const validated=memoryRecords.validateMemoryInput(q.body||{},{partial:true});
  if(validated.error)return r.status(400).json({error:validated.error});
  Object.assign(item,validated.value,{updatedAt:new Date().toISOString()});
  audit("memory.updated","Knowledge record updated ("+item.id+")");await persist();r.json({memory:item});
+});
+app.post("/api/memory/:id/archive",auth,checkCsrf,async(q,r)=>{
+ const item=store.memories.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Memory not found"});
+ if(item.archivedAt)return r.status(409).json({error:"Memory is already archived"});
+ const at=new Date().toISOString();item.archivedAt=at;item.updatedAt=at;
+ audit("memory.archived","Knowledge record archived ("+item.id+")");await persist();r.json({memory:item});
+});
+app.post("/api/memory/:id/restore",auth,checkCsrf,async(q,r)=>{
+ const item=store.memories.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Memory not found"});
+ if(!item.archivedAt)return r.status(409).json({error:"Memory is not archived"});
+ delete item.archivedAt;item.updatedAt=new Date().toISOString();
+ audit("memory.restored","Knowledge record restored ("+item.id+")");await persist();r.json({memory:item});
 });
 app.delete("/api/memory/:id",auth,checkCsrf,async(q,r)=>{
  const before=store.memories.length;store.memories=store.memories.filter(x=>x.id!==q.params.id);
