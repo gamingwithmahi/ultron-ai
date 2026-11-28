@@ -5,7 +5,7 @@ ULTRON Companion is a user-controlled Android personal assistant platform. The d
 
 ## Core modules
 1. Assistant shell: dashboard, command composer, status, module navigation.
-2. Voice: push-to-talk first; optional wake phrase only while a clearly visible foreground session is active; speech recognition and TTS with explicit microphone consent.
+2. Voice: push-to-talk first; current Android implementation uses Android 12+ on-device SpeechRecognizer only, requests RECORD_AUDIO after a user tap, and selects non-network TTS voices. Bengali/English model availability is device-dependent. No network fallback or voice-command execution is enabled. Optional wake phrase is deferred.
 3. Device actions: allowlisted Android intents and supported public APIs (launch apps, torch, volume/audio mode where permitted, DND/settings handoff). Never promise privileged toggles that Android/OEM policy blocks.
 4. Notifications: NotificationListenerService only after explicit user enablement; on-device filtering, sensitive-content redaction, per-app allowlist, no default cloud upload.
 5. Personal productivity: reminders, alarms via system APIs, tasks, calendar integration with explicit account connection and scopes.
