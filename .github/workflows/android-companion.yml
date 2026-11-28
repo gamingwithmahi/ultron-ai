@@ -56,6 +56,10 @@ jobs:
         working-directory: android-companion
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Run Android Lint
+        working-directory: android-companion
+        run: gradle --no-daemon lintDebug
+
       - name: Assemble debug APK
         working-directory: android-companion
         run: gradle --no-daemon --stacktrace :app:assembleDebug
