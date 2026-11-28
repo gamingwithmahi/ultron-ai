@@ -10,6 +10,7 @@ const googleOAuth=require("./lib/google-oauth");
 const {buildIntelligenceSnapshot}=require("./lib/intelligence");
 const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
+const capabilityPolicy=require("./lib/capability-policy");
 const agentOrchestrator=require("./lib/agent-orchestrator");
 const memorySearch=require("./lib/memory-search");
 const memoryRecords=require("./lib/memory-records");
@@ -362,6 +363,10 @@ app.get("/api/audit/integrity",auth,(q,r)=>{r.set("Cache-Control","no-store");r.
 app.get("/api/system/configuration",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({configuration:buildConfigurationReport(process.env)});});
 app.get("/api/privacy/settings",auth,(_q,r)=>{r.set("Cache-Control","no-store");r.json({settings:privacyPolicy.normalizePrivacySettings(store.privacySettings)});});
 app.put("/api/privacy/settings",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{const result=privacyPolicy.validatePrivacySettings(q.body&&q.body.settings);if(result.error)return r.status(400).json({error:result.error,code:"INVALID_PRIVACY_SETTINGS"});const previous=store.privacySettings;store.privacySettings=result.value;audit("privacy.settings_updated","Operator updated privacy and data-access controls");try{await persist()}catch(error){store.privacySettings=previous;store.audit.shift();throw error}r.set("Cache-Control","no-store");r.json({ok:true,settings:store.privacySettings});});
+app.get("/api/security/capabilities",auth,(_q,r)=>{
+ const matrix=capabilityPolicy.buildCapabilityMatrix({privacySettings:store.privacySettings});
+ r.set("Cache-Control","no-store");r.json({matrix});
+});
 app.get("/api/security/center",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired)audit("approval.expired","Approval expired: "+item.title);await persist()}
