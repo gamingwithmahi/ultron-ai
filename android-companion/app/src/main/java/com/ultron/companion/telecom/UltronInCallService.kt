@@ -46,6 +46,7 @@ class UltronInCallService : InCallService() {
         if (activeService === this) {
             activeService = null
             activeCall = null
+            currentAudioState = null
         }
         super.onDestroy()
     }
@@ -68,14 +69,14 @@ class UltronInCallService : InCallService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CALL_CHANNEL, "Phone calls", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Incoming and ongoing call controls"
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun showCallNotification(call: Call) {
-        val handle = call.details.handle?.schemeSpecificPart ?: "Unknown caller"
+        // Keep phone numbers out of notification text, including on lock screens.
         val incoming = call.state == Call.STATE_RINGING
         val open = Intent(this, CallActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -86,7 +87,7 @@ class UltronInCallService : InCallService() {
         val builder = Notification.Builder(this, CALL_CHANNEL)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
-            .setContentText(handle)
+            .setContentText("ULTRON Companion")
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(incoming)
@@ -99,12 +100,22 @@ class UltronInCallService : InCallService() {
         manager.notify(CALL_NOTIFICATION_ID, builder.build())
     }
 
+    private fun Call.policyState(): UltronCallState = when (state) {
+        Call.STATE_RINGING -> UltronCallState.RINGING
+        Call.STATE_ACTIVE -> UltronCallState.ACTIVE
+        Call.STATE_DIALING -> UltronCallState.DIALING
+        Call.STATE_CONNECTING -> UltronCallState.CONNECTING
+        Call.STATE_HOLDING -> UltronCallState.HOLDING
+        Call.STATE_DISCONNECTING -> UltronCallState.DISCONNECTING
+        Call.STATE_DISCONNECTED -> UltronCallState.DISCONNECTED
+        else -> UltronCallState.OTHER
+    }
+
     companion object {
         @Volatile var activeCall: Call? = null
             private set
         @Volatile var activeService: UltronInCallService? = null
             private set
-
         @Volatile var currentAudioState: android.telecom.CallAudioState? = null
             private set
 
@@ -124,18 +135,18 @@ class UltronInCallService : InCallService() {
         }
 
         fun answer() {
-            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.answer(0)
+            val call = activeCall ?: return
+            if (CallActionPolicy.isAllowed(call.policyState(), UltronCallAction.ANSWER)) call.answer(0)
         }
 
         fun reject() {
-            activeCall?.takeIf { it.state == Call.STATE_RINGING }?.disconnect()
+            val call = activeCall ?: return
+            if (CallActionPolicy.isAllowed(call.policyState(), UltronCallAction.REJECT)) call.disconnect()
         }
 
         fun end() {
-            activeCall?.takeIf {
-                it.state == Call.STATE_ACTIVE || it.state == Call.STATE_DIALING ||
-                    it.state == Call.STATE_CONNECTING || it.state == Call.STATE_HOLDING
-            }?.disconnect()
+            val call = activeCall ?: return
+            if (CallActionPolicy.isAllowed(call.policyState(), UltronCallAction.END)) call.disconnect()
         }
 
         private const val CALL_CHANNEL = "ultron_calls"
