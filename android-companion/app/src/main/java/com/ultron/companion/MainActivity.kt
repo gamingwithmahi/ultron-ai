@@ -165,10 +165,46 @@ class MainActivity : Activity() {
             hint = "Example: com.whatsapp"
             setSingleLine(true)
         }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(packageInput, match())
+            addView(Button(this@MainActivity).apply {
+                text = "REMOVE ALLOWED APP"
+                setOnClickListener {
+                    val current = NotificationIntelligence.allowedPackages(prefs).sorted()
+                    if (current.isEmpty()) {
+                        showInfo("Allowlist empty", "There are no allowed apps to remove.")
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Choose app to remove")
+                            .setItems(current.toTypedArray()) { _, which ->
+                                val updated = current.toMutableSet()
+                                updated.remove(current[which])
+                                prefs.edit().putStringSet(NotificationIntelligence.KEY_ALLOWED, updated).apply()
+                                showInfo("App removed", "The selected app will no longer be counted.")
+                            }
+                            .setNegativeButton("CANCEL", null)
+                            .show()
+                    }
+                }
+            }, match())
+            addView(Button(this@MainActivity).apply {
+                text = "CLEAR LOCAL COUNTERS"
+                setOnClickListener {
+                    prefs.edit()
+                        .putLong(NotificationIntelligence.KEY_COUNT, 0L)
+                        .remove(NotificationIntelligence.KEY_LAST_PACKAGE)
+                        .remove(NotificationIntelligence.KEY_LAST_TIMESTAMP)
+                        .apply()
+                    showInfo("Counters cleared", "Local notification event counters were cleared.")
+                }
+            }, match())
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Notification intelligence")
             .setMessage(summary)
-            .setView(packageInput)
+            .setView(controls)
             .setPositiveButton("ADD APP") { _, _ ->
                 val packageName = packageInput.text.toString().trim()
                 if (!NotificationPackagePolicy.isValid(packageName)) {
