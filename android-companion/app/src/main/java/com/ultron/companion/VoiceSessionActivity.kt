@@ -32,7 +32,9 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var listening = false\n    private var recognizedCommand: VoiceCommand = VoiceCommand.UNKNOWN\n    private lateinit var executeButton: Button
+    private var listening = false
+    private var recognizedCommand: VoiceCommand = VoiceCommand.UNKNOWN
+    private lateinit var executeButton: Button
     private var selectedLanguage = LANG_BENGALI
 
     override fun onCreate(savedInstanceState: Bundle?) {
