@@ -71,3 +71,10 @@ test("memory search excludes archived entries unless explicitly requested", () =
   assert.deepEqual(searchMemories(items, { query: "project status" }).memories.map(x => x.id), ["active"]);
   assert.equal(searchMemories(items, { query: "project status", includeArchived: true }).total, 2);
 });
+
+test("memory validation rejects credential-like metadata and tags", () => {
+  const base = { content: "A safe memory", category: "fact" };
+  assert.match(memory.validateMemoryInput({ ...base, title: "API_KEY=hidden" }).error, /credential-like/i);
+  assert.match(memory.validateMemoryInput({ ...base, context: "password: hidden" }).error, /credential-like/i);
+  assert.match(memory.validateMemoryInput({ ...base, tags: ["safe", "api_key=hidden"] }).error, /credential-like/i);
+});
