@@ -21,6 +21,7 @@ class UltronInCallService : InCallService() {
     override fun onCallAudioStateChanged(audioState: android.telecom.CallAudioState) {
         super.onCallAudioStateChanged(audioState)
         currentAudioState = audioState
+        notifyCallUiChanged()
     }
 
     override fun onCallAdded(call: Call) {
@@ -29,6 +30,7 @@ class UltronInCallService : InCallService() {
         call.registerCallback(callCallback)
         selectActiveCall()
         showCallNotification(call)
+        notifyCallUiChanged()
     }
 
     override fun onCallRemoved(call: Call) {
@@ -37,6 +39,7 @@ class UltronInCallService : InCallService() {
         selectActiveCall()
         if (calls.isEmpty()) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
         else activeCall?.let(::showCallNotification)
+        notifyCallUiChanged()
         super.onCallRemoved(call)
     }
 
@@ -62,7 +65,13 @@ class UltronInCallService : InCallService() {
             selectActiveCall()
             if (calls.isEmpty()) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
             else showCallNotification(activeCall ?: call)
+            notifyCallUiChanged()
         }
+    }
+
+    private fun notifyCallUiChanged() {
+        // Package-scoped broadcast: no call number or other call metadata is sent.
+        sendBroadcast(Intent(ACTION_CALL_STATE_CHANGED).setPackage(packageName))
     }
 
     private fun createCallChannel() {
@@ -151,6 +160,7 @@ class UltronInCallService : InCallService() {
             if (CallActionPolicy.isAllowed(call.policyState(), UltronCallAction.END)) call.disconnect()
         }
 
+        const val ACTION_CALL_STATE_CHANGED = "com.ultron.companion.ACTION_CALL_STATE_CHANGED"
         private const val CALL_CHANNEL = "ultron_calls"
         private const val CALL_NOTIFICATION_ID = 4401
     }
