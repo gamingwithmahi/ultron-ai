@@ -82,6 +82,11 @@ class MemoryCenterActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        if (::store.isInitialized) store.close()
+        super.onDestroy()
+    }
+
     private fun updateStatus() {
         val enabled = LocalMemoryPreferences.isEnabled(this)
         status.text = if (enabled) {
