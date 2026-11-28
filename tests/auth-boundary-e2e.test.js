@@ -151,6 +151,24 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   const authenticatedCookies = cookieHeader([...bootstrapCookies, ...setupCookies]);
   const newCsrf = csrfFrom(setupCookies) || csrf;
 
+  const privateCapabilities = await request(baseUrl, "/api/security/capabilities");
+  assert.equal(privateCapabilities.status, 401);
+
+  const capabilitiesResponse = await request(baseUrl, "/api/security/capabilities", { cookies: authenticatedCookies });
+  assert.equal(capabilitiesResponse.status, 200);
+  assert.equal(capabilitiesResponse.headers.get("cache-control"), "no-store");
+  const capabilityMatrix = (await capabilitiesResponse.json()).matrix;
+  assert.equal(capabilityMatrix.default, "deny");
+  assert.equal(capabilityMatrix.safety.externalExecutionEnabled, false);
+  assert.equal(capabilityMatrix.safety.approvalCanEnableExecution, false);
+  for (const id of ["gmail.send", "whatsapp.send", "money.transfer", "trading.execute"]) {
+    const capability = capabilityMatrix.capabilities.find(item => item.id === id);
+    assert.ok(capability, "missing protected capability " + id);
+    assert.equal(capability.allowed, false, id);
+    assert.equal(capability.executionEnabled, false, id);
+  }
+  assert.equal(capabilityMatrix.capabilities.find(item => item.id === "gmail.read_metadata").allowed, false);
+
   const overview = await request(baseUrl, "/api/overview", { cookies: authenticatedCookies });
   assert.equal(overview.status, 200);
   assert.equal(overview.headers.get("cache-control"), "no-store");
