@@ -57,8 +57,7 @@ class UltronInCallService : InCallService() {
         val incoming = call.state == Call.STATE_RINGING
         val open = Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val content = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CALL_CHANNEL)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val builder = Notification.Builder(this, CALL_CHANNEL)
         builder.setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
             .setContentText(handle)
@@ -67,9 +66,9 @@ class UltronInCallService : InCallService() {
             .setOngoing(incoming)
             .setContentIntent(content)
             .setAutoCancel(false)
-        if (incoming && Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
-            builder.setFullScreenIntent(content, true)
-        }
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 ||
+            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        if (incoming && fullScreenAllowed) builder.setFullScreenIntent(content, true)
         getSystemService(NotificationManager::class.java).notify(CALL_NOTIFICATION_ID, builder.build())
     }
 
