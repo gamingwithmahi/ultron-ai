@@ -96,9 +96,12 @@ async function loadSecurityCenter(){
 }
 async function loadAudit(){
  try{
-  const data=await api("/api/audit?limit=30");
+  const [data,integrityData]=await Promise.all([api("/api/audit?limit=30"),api("/api/audit/integrity")]);
+  const integrity=integrityData.integrity;
+  $("audit-integrity").textContent=integrity.ok?"INTEGRITY CHECK PASSED · "+integrity.checked+" SEALED EVENTS · "+integrity.legacyEvents+" LEGACY EVENTS":"INTEGRITY WARNING · "+integrity.failures.length+" ISSUE(S) DETECTED";
+  $("audit-integrity").style.color=integrity.ok?"var(--green)":"var(--red)";
   $("audit-list").innerHTML=data.events.length?data.events.map(event=>'<article class="audit-row"><span class="audit-marker"></span><div><b>'+escapeHtml(event.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+'</b><p>'+escapeHtml(event.detail)+'</p><small>'+prettyTime(event.at)+'</small></div></article>').join(""):'<div class="empty-state">No audit events recorded yet.</div>';
- }catch(error){$("audit-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
+ }catch(error){$("audit-integrity").textContent="INTEGRITY CHECK UNAVAILABLE · "+error.message;$("audit-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 $("diagnostics-refresh").addEventListener("click",()=>{loadDiagnostics();toast("DIAGNOSTICS REFRESHED")});
 $("audit-refresh").addEventListener("click",()=>{loadAudit();toast("AUDIT TRAIL REFRESHED")});
