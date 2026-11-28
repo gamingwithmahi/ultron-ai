@@ -748,7 +748,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val EXTRA_ASSISTANT_COMMAND = "com.ultron.companion.EXTRA_ASSISTANT_COMMAND"\n        private const val REQUEST_DIALER_ROLE = 700
+        const val EXTRA_ASSISTANT_COMMAND = "com.ultron.companion.EXTRA_ASSISTANT_COMMAND"
+        private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATION_PERMISSION = 702
         private const val STATE_PENDING_CALL = "pending_call_number"
