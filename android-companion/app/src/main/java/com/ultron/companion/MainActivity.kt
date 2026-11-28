@@ -178,6 +178,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(8))
         }
         val taskList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var renderTasks: () -> Unit
         val listScroll = ScrollView(this).apply {
             addView(taskList)
             isFillViewport = false
@@ -265,7 +266,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        fun renderTasks() = addTaskRows()
+        renderTasks = { addTaskRows() }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
