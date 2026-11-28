@@ -163,6 +163,9 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startVoiceSession() {
         if (listening) return
+        recognizedCommand = VoiceCommand.UNKNOWN
+        executeButton.isEnabled = false
+        result.text = "No action has been executed."
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
         ) {
@@ -192,6 +195,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     override fun onError(error: Int) {
                         listening = false
+                        recognizedCommand = VoiceCommand.UNKNOWN
+                        executeButton.isEnabled = false
                         listenButton.text = "START LISTENING"
                         status.text = recognitionError(error)
                     }
@@ -317,6 +322,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onStop() {
         stopRecognition()
+        recognizedCommand = VoiceCommand.UNKNOWN
+        if (::executeButton.isInitialized) executeButton.isEnabled = false
         super.onStop()
     }
 
