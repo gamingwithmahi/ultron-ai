@@ -83,8 +83,10 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = false
             setOnClickListener {
                 if (recognizedCommand != VoiceCommand.UNKNOWN) {
+                    val approvalToken = CommandApprovalGate.issue(recognizedCommand)
                     startActivity(Intent(this@VoiceSessionActivity, MainActivity::class.java).apply {
                         putExtra(MainActivity.EXTRA_ASSISTANT_COMMAND, recognizedCommand.name)
+                        putExtra(MainActivity.EXTRA_COMMAND_APPROVAL_TOKEN, approvalToken)
                     })
                     status.text = "Command sent to ULTRON. You approved this navigation action."
                     isEnabled = false
