@@ -32,3 +32,26 @@
 @keyframes hero-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:620px){.feature-card:hover{transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.ambient,.visual-core,.visual-core span,.orbit-a,.orbit-b,.orbit-c,.label-top,.label-bottom,.ticker i,.hero-copy .eyebrow,.hero-copy h1,.hero-copy .hero-lead,.hero-copy .hero-actions,.hero-copy .hero-proof{animation:none!important}.reveal{opacity:1;transform:none;transition:none}.feature-card,.primary-cta,.header-cta,.privacy-list div{transition:none}}
+
+
+/* Continuous live-code atmosphere */
+.hero-visual{isolation:isolate}
+.hero-visual:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(0deg,transparent 0 5px,#65dfff05 6px 7px);opacity:.65;animation:scan-drift 9s linear infinite}
+@keyframes scan-drift{to{background-position:0 80px}}
+.code-terminal{position:absolute;z-index:4;left:50%;bottom:3%;transform:translateX(-50%);width:min(365px,92%);padding:10px 12px 8px;background:linear-gradient(145deg,#061421ed,#07101ded);border:1px solid #4ccfff55;box-shadow:0 12px 45px #00101dcc,0 0 28px #14aaff18,inset 0 0 22px #2a9bc20b;backdrop-filter:blur(10px);overflow:hidden}
+.terminal-top,.terminal-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 7px Orbitron;letter-spacing:.8px;color:#6d9ab5}
+.terminal-top{height:19px;border-bottom:1px solid #4ccfff22;padding-bottom:7px}
+.terminal-lights{display:flex;gap:4px}.terminal-lights i{width:5px;height:5px;border-radius:50%;background:#ff6c78;box-shadow:0 0 7px #ff6c7877}.terminal-lights i:nth-child(2){background:#ffd36d}.terminal-lights i:nth-child(3){background:#61e6b4}
+.terminal-top b{font-size:6px;color:#a9dff3;white-space:nowrap}.terminal-live{color:#6df0b5;font-size:6px;animation:live-blink 1.4s steps(2,end) infinite}
+.terminal-window{height:104px;overflow:hidden;position:relative;mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
+.terminal-track{display:flex;flex-direction:column;animation:code-flow 13s linear infinite}
+.terminal-row{height:23px;flex:0 0 23px;display:grid;grid-template-columns:20px 1fr 10px;align-items:center;gap:6px;font:500 8px ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
+.terminal-row>span{color:#42677e}.terminal-row code{color:#b5d5e6}.terminal-row code i{color:#69d8ff;font-style:normal}.terminal-row code em{color:#d6a5ff;font-style:normal}.terminal-row code strong{color:#8de6bd;font-weight:600}.terminal-row>b{color:#62e7b0;font-size:8px}
+.typing-cursor{display:inline-block;width:5px;height:10px;margin-left:3px;vertical-align:-2px;background:#72eaff;animation:cursor-blink .7s steps(2,end) infinite}
+.terminal-footer{height:16px;border-top:1px solid #4ccfff20;padding-top:6px;font-size:6px;color:#527f99}
+.terminal-bars{display:flex;align-items:end;gap:2px;height:9px}.terminal-bars i{width:3px;background:#53d9ff;animation:bar-pulse .65s ease-in-out infinite alternate}.terminal-bars i:nth-child(1){height:35%}.terminal-bars i:nth-child(2){height:80%;animation-delay:.1s}.terminal-bars i:nth-child(3){height:55%;animation-delay:.2s}.terminal-bars i:nth-child(4){height:100%;animation-delay:.3s}.terminal-bars i:nth-child(5){height:45%;animation-delay:.4s}.terminal-bars i:nth-child(6){height:75%;animation-delay:.15s}.terminal-bars i:nth-child(7){height:30%;animation-delay:.25s}
+@keyframes code-flow{from{transform:translateY(0)}to{transform:translateY(-92px)}}
+@keyframes cursor-blink{50%{opacity:0}}@keyframes live-blink{50%{opacity:.35}}@keyframes bar-pulse{to{height:18%;opacity:.45}}
+.visual-coordinate{z-index:2}
+@media(max-width:620px){.code-terminal{width:min(340px,94%);bottom:1%;padding:8px 9px 7px}.terminal-window{height:88px}.terminal-row{height:21px;flex-basis:21px;font-size:7px}.terminal-top b{font-size:5px}.terminal-footer{font-size:5px}.hero-visual{overflow:visible}.visual-coordinate{bottom:-2%}}
+@media(prefers-reduced-motion:reduce){.hero-visual:after,.terminal-track,.terminal-live,.typing-cursor,.terminal-bars i{animation:none!important}.terminal-track{transform:translateY(-23px)}.code-terminal{backdrop-filter:none}}
