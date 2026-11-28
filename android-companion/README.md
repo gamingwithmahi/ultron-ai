@@ -16,10 +16,13 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Unit tests cover call-action policy, audio-control visibility, and dial-string validation.
 
 ## Local productivity foundation
-- Private SQLite task store with add, list, complete/reopen, and delete operations.
+- Private SQLite task store with add, list, edit, complete/reopen, and delete operations.
+- Task priority (Low/Normal/High), searchable task list, and All/Pending/Completed filters.
+- Editing supports title, priority, and reminder rescheduling/removal.
+- Versioned additive database migration adds priority with a Normal default while preserving existing task rows.
 - Task titles are trimmed and validated (1–120 characters; control characters rejected).
 - Task data stays in app-private local storage; no Internet, account sync, or calendar access is enabled in this phase.
-- Unit tests cover task-title validation.
+- Unit tests cover task-title validation, task search/filter behavior, and priority validation.
 
 ## Local task reminders
 - Tasks may optionally store a due date and time.
