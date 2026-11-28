@@ -15,6 +15,12 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Caller phone numbers are not included in notification text.
 - Unit tests cover call-action policy, audio-control visibility, and dial-string validation.
 
+## Local productivity foundation
+- Private SQLite task store with add, list, complete/reopen, and delete operations.
+- Task titles are trimmed and validated (1–120 characters; control characters rejected).
+- Task data stays in app-private local storage; no Internet, account sync, calendar access, or reminder scheduling is enabled in this phase.
+- Unit tests cover task-title validation.
+
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
 - No call recording or microphone capture.
