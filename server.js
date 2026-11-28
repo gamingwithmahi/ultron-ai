@@ -107,7 +107,7 @@ app.get("/api/briefing",auth,googleOAuthLimiter,async(_q,r)=>{
 
 app.get("/api/intelligence/workspace",auth,googleOAuthLimiter,async(_q,r)=>{
  const [gmail,calendar]=await Promise.all([collectBriefingService("gmail"),collectBriefingService("calendar")]);
- const snapshot=buildIntelligenceSnapshot({gmail,calendar,tasks:store.tasks,approvals:store.approvals,now:new Date()});
+ const privacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);const snapshot=buildIntelligenceSnapshot({gmail,calendar,tasks:privacy.taskAndApprovalContextEnabled?store.tasks:[],approvals:privacy.taskAndApprovalContextEnabled?store.approvals:[],now:new Date()});
  r.set("Cache-Control","no-store");r.json({intelligence:snapshot});
 });
 
@@ -115,9 +115,9 @@ app.get("/api/workspace/command-plan",auth,googleOAuthLimiter,async(q,r)=>{
  const duration=Number(q.query.duration||60);
  if(!Number.isInteger(duration)||duration<15||duration>240)return r.status(400).json({error:"Duration must be between 15 and 240 minutes"});
  const [gmail,calendar]=await Promise.all([collectBriefingService("gmail"),collectBriefingService("calendar")]);
- const inbox=workspaceIntel.classifyInbox(gmail.items);
+ const privacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);const inbox=workspaceIntel.classifyInbox(gmail.items);
  const slots=workspaceIntel.findFocusSlots(calendar.items,{now:new Date(),durationMinutes:duration,days:5,maxSlots:8});
- const meetings=workspaceIntel.meetingPrep({events:calendar.items,emails:gmail.items,memories:store.memories,tasks:store.tasks,now:new Date(),limit:6});
+ const meetings=workspaceIntel.meetingPrep({events:calendar.items,emails:gmail.items,memories:privacy.assistantMemoryContextEnabled?store.memories:[],tasks:privacy.taskAndApprovalContextEnabled?store.tasks:[],now:new Date(),limit:6});
  const drafts=inbox.items.filter(item=>item.needsAttention).slice(0,3).map(item=>({email:{id:item.id,subject:item.subject,from:item.from,category:item.category,priority:item.priorityLabel},draft:workspaceIntel.prepareReplyDraft(item)}));
  const plan={generatedAt:new Date().toISOString(),timezone:workspaceIntel.TZ,integrations:{gmail:gmail.connected,calendar:calendar.connected},inbox,focusSlots:slots,meetings,draftSuggestions:drafts,limits:{emailBodiesRead:false,linksOpened:false,attachmentsOpened:false,emailSending:false,calendarWrites:false},notes:[...(!gmail.connected?["Connect Gmail to enable inbox analysis."]:[]),...(!calendar.connected?["Connect Calendar to generate focus slots and meeting packets."]:[])]};
  r.set("Cache-Control","no-store");r.json({plan});
@@ -392,7 +392,7 @@ app.get("/api/assistant/context-preview",auth,(q,r)=>{
  const query=String(q.query||"").slice(0,2000);
  const inputs=privacyPolicy.buildAssistantInputs({settings:store.privacySettings,messages:[{role:"user",content:query}],memories:store.memories,tasks:store.tasks,approvals:store.approvals});
  const context=assistantContext.buildAssistantContext(inputs);
- const preview={...context.summary,relevantMemoryTitles:(store.memories||[]).filter(item=>context.retrievedMemoryIds.includes(item.id)).map(item=>String(item.title||item.category).slice(0,100)),activeTasks:(store.tasks||[]).filter(item=>["queued","in_progress"].includes(item.status)).length};
+ const privacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);const preview={...context.summary,relevantMemoryTitles:privacy.assistantMemoryContextEnabled?(store.memories||[]).filter(item=>context.retrievedMemoryIds.includes(item.id)).map(item=>String(item.title||item.category).slice(0,100)):[],activeTasks:privacy.taskAndApprovalContextEnabled?(store.tasks||[]).filter(item=>["queued","in_progress"].includes(item.status)).length:0};
  r.set("Cache-Control","no-store");r.json({context:preview});
 });
 app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
@@ -401,8 +401,9 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  const valid=messages.every(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string"&&m.content.trim().length>0&&m.content.length<=4000);
  if(!valid||messages[messages.length-1].role!=="user")return r.status(400).json({error:"Invalid message history"});
  try{
-  const context=assistantContext.buildAssistantContext({messages,memories:store.memories,tasks:store.tasks,approvals:store.approvals});
-  const result=await generateAssistantReply(messages,context.prompt);
+  const inputs=privacyPolicy.buildAssistantInputs({settings:store.privacySettings,messages,memories:store.memories,tasks:store.tasks,approvals:store.approvals});
+  const context=assistantContext.buildAssistantContext(inputs);
+  const result=await generateAssistantReply(inputs.messages,context.prompt);
   r.set("Cache-Control","no-store");r.json({reply:result.text,model:result.model,contextSummary:context.summary});
  }
  catch(e){r.status(e.status||502).json({error:e.message||"Assistant provider unavailable"})}
