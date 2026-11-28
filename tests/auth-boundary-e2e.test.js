@@ -161,6 +161,26 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   });
   assert.equal(rejectedLogout.status, 403);
 
+  const privateApprovals = await request(baseUrl, "/api/approvals");
+  assert.equal(privateApprovals.status, 401);
+
+  const approvalList = await request(baseUrl, "/api/approvals", { cookies: authenticatedCookies });
+  assert.equal(approvalList.status, 200);
+  assert.equal(approvalList.headers.get("cache-control"), "no-store");
+  assert.deepEqual((await approvalList.json()).approvals, []);
+
+  const approvalWithoutCsrf = await request(baseUrl, "/api/approvals", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    body: {
+      title: "Blocked request",
+      details: "This request must fail without a CSRF token.",
+      actionType: "other",
+      risk: "low"
+    }
+  });
+  assert.equal(approvalWithoutCsrf.status, 403);
+
   const approvalResponse = await request(baseUrl, "/api/approvals", {
     method: "POST",
     cookies: authenticatedCookies,
@@ -177,6 +197,8 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   assert.equal(approval.status, "pending");
   assert.equal(approval.executionEnabled, false);
   assert.equal(approval.executionStatus, "not_executed");
+  assert.match(approval.requestDigest, /^[a-f0-9]{64}$/);
+  assert.equal(approval.approvalRequired, true);
 
   const approvedResponse = await request(baseUrl, "/api/approvals/" + approval.id, {
     method: "PATCH",
@@ -189,6 +211,19 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   assert.equal(reviewedApproval.status, "approved");
   assert.equal(reviewedApproval.executionEnabled, false);
   assert.equal(reviewedApproval.executionStatus, "not_executed");
+
+  const repeatedDecision = await request(baseUrl, "/api/approvals/" + approval.id, {
+    method: "PATCH",
+    cookies: authenticatedCookies,
+    csrf: newCsrf,
+    body: { decision: "rejected" }
+  });
+  assert.equal(repeatedDecision.status, 409);
+  const approvalAfterConflict = await request(baseUrl, "/api/approvals", { cookies: authenticatedCookies });
+  const storedApproval = (await approvalAfterConflict.json()).approvals.find(item => item.id === approval.id);
+  assert.equal(storedApproval.status, "approved");
+  assert.equal(storedApproval.executionEnabled, false);
+  assert.equal(storedApproval.executionStatus, "not_executed");
 
   const auditIntegrity = await request(baseUrl, "/api/audit/integrity", { cookies: authenticatedCookies });
   assert.equal(auditIntegrity.status, 200);
