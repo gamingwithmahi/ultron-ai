@@ -34,6 +34,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var listening = false
     private var recognizedCommand: VoiceCommand = VoiceCommand.UNKNOWN
+    private var recognizedTask: TaskVoiceIntent? = null
     private lateinit var executeButton: Button
     private var selectedLanguage = LANG_BENGALI
 
@@ -83,10 +84,16 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = false
             setOnClickListener {
                 if (recognizedCommand != VoiceCommand.UNKNOWN) {
-                    val approvalToken = CommandApprovalGate.issue(recognizedCommand)
+                    val task = recognizedTask
+                    val payload = task?.let { TaskVoiceIntentPolicy.approvalPayload(it.title, it.dueAt) }.orEmpty()
+                    val approvalToken = CommandApprovalGate.issue(recognizedCommand, payload)
                     startActivity(Intent(this@VoiceSessionActivity, MainActivity::class.java).apply {
                         putExtra(MainActivity.EXTRA_ASSISTANT_COMMAND, recognizedCommand.name)
                         putExtra(MainActivity.EXTRA_COMMAND_APPROVAL_TOKEN, approvalToken)
+                        task?.let {
+                            putExtra(MainActivity.EXTRA_TASK_TITLE, it.title)
+                            putExtra(MainActivity.EXTRA_TASK_DUE_AT, it.dueAt ?: 0L)
+                        }
                     })
                     status.text = "Command sent to ULTRON. You approved this navigation action."
                     isEnabled = false
@@ -166,6 +173,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceSession() {
         if (listening) return
         recognizedCommand = VoiceCommand.UNKNOWN
+        recognizedTask = null
         executeButton.isEnabled = false
         result.text = "No action has been executed."
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -245,10 +253,18 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showRecognizedCommand(spoken: String) {
         transcript.text = if (spoken.isBlank()) "No speech was recognized." else spoken
-        val command = VoiceCommandPolicy.classify(spoken)
+        val task = TaskVoiceIntentPolicy.parse(spoken)
+        val command = if (task != null) VoiceCommand.CREATE_TASK else VoiceCommandPolicy.classify(spoken)
+        recognizedTask = task
         recognizedCommand = command
         executeButton.isEnabled = command != VoiceCommand.UNKNOWN
         result.text = when (command) {
+            VoiceCommand.CREATE_TASK -> {
+                val dueText = task?.dueAt?.let {
+                    "\\nReminder preview: " + android.text.format.DateFormat.format("EEE, dd MMM yyyy · HH:mm", it)
+                } ?: "\\nNo reminder selected."
+                "Task preview: ${task?.title}$dueText\\nTap Execute to review. The task is not saved yet."
+            }
             VoiceCommand.SHOW_TASKS -> "Recognized: SHOW TASKS. Tap Execute to open the local task manager."
             VoiceCommand.OPEN_DEVICE_SETTINGS -> "Recognized: OPEN DEVICE SETTINGS. Tap Execute to open Android system settings."
             VoiceCommand.SHOW_PRIVACY -> "Recognized: SHOW PRIVACY. Tap Execute to review ULTRON privacy information."
