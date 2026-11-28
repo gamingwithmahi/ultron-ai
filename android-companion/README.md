@@ -99,3 +99,10 @@ The app requests no Internet, contacts, SMS, call-log, accessibility, or all-fil
 
 - Voice navigation carries a single-use in-process approval token. The exported launcher/dialer Activity ignores command extras without a valid token; process restart invalidates outstanding approvals.
 - Spoken feedback reports that a command was recognized and asks the user to tap Execute; it does not claim that navigation already happened.
+
+## Voice-controlled local task creation
+- Supported deterministic phrases include `add task [title]`, `create task [title]`, `remind me to [title] tomorrow at 9 am`, `নতুন কাজ [শিরোনাম]`, `কাজ যোগ করো [শিরোনাম]`, and `আগামীকাল সকাল ৯টায় [শিরোনাম]`.
+- English and Bengali tomorrow reminders use the device's local time zone. Only explicitly supported phrase templates are parsed; ambiguous or invalid dates are rejected.
+- Voice recognition only creates a review preview. The user must tap Execute to open the task manager and then tap Save to write to local SQLite. Nothing is saved on recognition or Execute alone.
+- The command approval token is bound to the exact task title and reminder timestamp, preventing altered extras from changing the approved preview.
+- Android reminders remain inexact and depend on notification permission. No exact-alarm permission or cloud service is used.
