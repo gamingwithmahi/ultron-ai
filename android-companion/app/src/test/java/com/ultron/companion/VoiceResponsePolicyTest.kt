@@ -4,12 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VoiceResponsePolicyTest {
-    @Test fun returnsBengaliTaskResponse() {
-        assertEquals("আপনার কাজের তালিকা খুলছি।", VoiceResponsePolicy.response(VoiceCommand.SHOW_TASKS, "bn"))
+    @Test fun BengaliTaskResponseRequestsApprovalInsteadOfClaimingExecution() {
+        assertEquals(
+            "আপনার কাজ দেখানোর কমান্ডটি শনাক্ত করেছি। খুলতে Execute চাপুন।",
+            VoiceResponsePolicy.response(VoiceCommand.SHOW_TASKS, "bn")
+        )
     }
 
-    @Test fun returnsEnglishSettingsResponse() {
-        assertEquals("Opening Android settings.", VoiceResponsePolicy.response(VoiceCommand.OPEN_DEVICE_SETTINGS, "en"))
+    @Test fun EnglishSettingsResponseRequestsApproval() {
+        assertEquals(
+            "I recognized the command to open settings. Tap Execute to continue.",
+            VoiceResponsePolicy.response(VoiceCommand.OPEN_DEVICE_SETTINGS, "en")
+        )
     }
 
     @Test fun unknownCommandNeverClaimsActionWasTaken() {
