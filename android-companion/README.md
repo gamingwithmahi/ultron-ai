@@ -8,9 +8,12 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 - Outgoing calls through TelecomManager.placeCall after an explicit tap.
 - InCallService integration for incoming and ongoing calls.
 - Explicit Answer, Decline, End, Mute/Unmute, and Speaker/Earpiece controls in the call UI.
-- State-gated call actions: answer/reject only while ringing; end only for active, dialing, connecting, or held calls.
+- State-gated call actions: answer/reject only while ringing; end only for active, dialing, connecting, or held calls; audio controls appear only while active.
+- Dial-string validation rejects alphabetic input and limits accepted strings to 40 characters.
+- Pending outgoing dial intent survives Activity recreation while the call permission dialog is open.
+- Call notifications remain ongoing until Telecom removes the call and avoid repeated update alerts.
 - Caller phone numbers are not included in notification text.
-- Unit tests cover the pure call-action state policy.
+- Unit tests cover call-action policy, audio-control visibility, and dial-string validation.
 
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
