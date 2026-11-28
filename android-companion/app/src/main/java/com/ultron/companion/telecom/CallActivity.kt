@@ -21,7 +21,6 @@ class CallActivity : Activity() {
         }
     }
 
-    // API < 33 has no flagged registerReceiver overload; this action is package-scoped and internal.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onStart() {
         super.onStart()
@@ -42,14 +41,25 @@ class CallActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         render()
     }
 
-    override fun onResume() { super.onResume(); render() }
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
 
     private fun render() {
         val call = UltronInCallService.activeCall
+        val state = call?.state
+        val incoming = state == Call.STATE_RINGING
+        val activeOrHeld = state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING
+        val canEnd = state == Call.STATE_ACTIVE || state == Call.STATE_DIALING ||
+            state == Call.STATE_CONNECTING || state == Call.STATE_HOLDING
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -57,17 +67,21 @@ class CallActivity : Activity() {
             setBackgroundColor(0xFF07111D.toInt())
         }
         val number = call?.details?.handle?.schemeSpecificPart ?: "No active call"
-        val incoming = call?.state == Call.STATE_RINGING
         root.addView(TextView(this).apply {
             text = if (incoming) "INCOMING CALL" else "ULTRON CALL"
-            textSize = 20f; setTextColor(0xFF67E8F9.toInt()); gravity = Gravity.CENTER
+            textSize = 20f
+            setTextColor(0xFF67E8F9.toInt())
+            gravity = Gravity.CENTER
         })
         root.addView(TextView(this).apply {
-            text = number; textSize = 24f; setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER; setPadding(0, 24, 0, 24)
+            text = number
+            textSize = 24f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 24)
         })
         root.addView(TextView(this).apply {
-            text = when (call?.state) {
+            text = when (state) {
                 Call.STATE_RINGING -> "Ringing"
                 Call.STATE_DIALING -> "Dialing"
                 Call.STATE_CONNECTING -> "Connecting"
@@ -77,16 +91,45 @@ class CallActivity : Activity() {
                 Call.STATE_DISCONNECTED -> "Call ended"
                 else -> "Call state unavailable"
             }
-            textSize = 14f; setTextColor(0xFF9AD9E8.toInt())
-            gravity = Gravity.CENTER; setPadding(0, 8, 0, 20)
+            textSize = 14f
+            setTextColor(0xFF9AD9E8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 16)
         })
+
         if (incoming) {
-            root.addView(Button(this).apply { text = "ANSWER"; setOnClickListener { UltronInCallService.answer(); render() } })
-            root.addView(Button(this).apply { text = "DECLINE"; setOnClickListener { UltronInCallService.reject(); finish() } })
-        } else if (call != null && call.state != Call.STATE_DISCONNECTED) {
-            root.addView(Button(this).apply { text = "MUTE / UNMUTE"; setOnClickListener { UltronInCallService.toggleMute() } })
-            root.addView(Button(this).apply { text = "SPEAKER / EARPIECE"; setOnClickListener { UltronInCallService.toggleSpeaker() } })
-            root.addView(Button(this).apply { text = "END CALL"; setOnClickListener { UltronInCallService.end(); finish() } })
+            root.addView(Button(this).apply {
+                text = "ANSWER"
+                setOnClickListener { UltronInCallService.answer(); render() }
+            })
+            root.addView(Button(this).apply {
+                text = "DECLINE"
+                setOnClickListener { UltronInCallService.reject(); finish() }
+            })
+        } else if (activeOrHeld) {
+            val audio = UltronInCallService.currentAudioState
+            root.addView(TextView(this).apply {
+                text = if (audio?.isMuted == true) "Microphone: muted" else "Microphone: on"
+                textSize = 13f
+                setTextColor(0xFF9AD9E8.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, 4, 0, 12)
+            })
+            root.addView(Button(this).apply {
+                text = "MUTE / UNMUTE"
+                setOnClickListener { UltronInCallService.toggleMute(); render() }
+            })
+            root.addView(Button(this).apply {
+                text = "SPEAKER / EARPIECE"
+                setOnClickListener { UltronInCallService.toggleSpeaker(); render() }
+            })
+        }
+
+        if (canEnd) {
+            root.addView(Button(this).apply {
+                text = "END CALL"
+                setOnClickListener { UltronInCallService.end(); finish() }
+            })
         }
         setContentView(root)
     }
