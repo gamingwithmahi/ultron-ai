@@ -101,10 +101,11 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
                 setPadding(0, dp(6), 0, dp(8))
             })
-            val available = module.id == AssistantModuleId.CALLS || module.id == AssistantModuleId.DEVICE
+            val available = module.id == AssistantModuleId.CALLS || module.id == AssistantModuleId.DEVICE || module.id == AssistantModuleId.NOTIFICATIONS
             val stateText = when (module.id) {
                 AssistantModuleId.CALLS -> "FOUNDATION AVAILABLE"
                 AssistantModuleId.DEVICE -> "BASIC SETTINGS SHORTCUTS AVAILABLE"
+                AssistantModuleId.NOTIFICATIONS -> "OPT-IN LOCAL NOTIFICATION COUNTS"
                 else -> "PLANNED — NOT ACTIVE"
             }
             card.addView(label(stateText, 10f, if (available) 0xFF80DDAA.toInt() else 0xFFFFC979.toInt()).apply {
@@ -114,6 +115,7 @@ class MainActivity : Activity() {
                 when (module.id) {
                     AssistantModuleId.CALLS -> showCallOptions()
                     AssistantModuleId.DEVICE -> showDeviceControls()
+                    AssistantModuleId.NOTIFICATIONS -> showNotificationControls()
                     else -> showInfo(module.title, module.details)
                 }
             }
@@ -143,6 +145,56 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshStatus()
+    }
+
+
+    private fun showNotificationControls() {
+        val prefs = getSharedPreferences(NotificationIntelligence.PREFS, MODE_PRIVATE)
+        val allowed = NotificationIntelligence.allowedPackages(prefs)
+        val count = prefs.getLong(NotificationIntelligence.KEY_COUNT, 0L)
+        val lastPackage = prefs.getString(NotificationIntelligence.KEY_LAST_PACKAGE, "None") ?: "None"
+        val summary = "Captured notification content: NONE\\nOnly event counts for allowlisted apps are stored locally.\\n\\nAllowed packages: " +
+            if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
+            "\\n\\nEvents counted: $count\\nLast source: $lastPackage"
+
+        val packageInput = EditText(this).apply {
+            hint = "Example: com.whatsapp"
+            setSingleLine(true)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Notification intelligence")
+            .setMessage(summary)
+            .setView(packageInput)
+            .setPositiveButton("ADD APP") { _, _ ->
+                val packageName = packageInput.text.toString().trim()
+                if (!NotificationPackagePolicy.isValid(packageName)) {
+                    showInfo("Invalid package", "Enter a valid Android package name, such as com.example.app.")
+                } else {
+                    val updated = NotificationIntelligence.allowedPackages(prefs).toMutableSet()
+                    updated.add(packageName)
+                    prefs.edit().putStringSet(NotificationIntelligence.KEY_ALLOWED, updated).apply()
+                    showInfo("App added", "$packageName is allowlisted. Enable Notification Access in Android settings to start counting.")
+                }
+            }
+            .setNeutralButton("NOTIFICATION ACCESS") { _, _ ->
+                try {
+                    startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                } catch (_: ActivityNotFoundException) {
+                    showInfo("Not available", "Open Android Settings and search for Notification access.")
+                }
+            }
+            .setNegativeButton("CLOSE", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "CLEAR COUNTS") {
+                prefs.edit()
+                    .putLong(NotificationIntelligence.KEY_COUNT, 0L)
+                    .remove(NotificationIntelligence.KEY_LAST_PACKAGE)
+                    .apply()
+                showInfo("Local counters cleared", "Notification event counters were cleared from this device.")
+            }
+        }
+        dialog.show()
     }
 
     private fun showDeviceControls() {
