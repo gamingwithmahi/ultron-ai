@@ -32,7 +32,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var listening = false
+    private var listening = false\n    private var recognizedCommand: VoiceCommand = VoiceCommand.UNKNOWN\n    private lateinit var executeButton: Button
     private var selectedLanguage = LANG_BENGALI
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +76,19 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             text = "START LISTENING"
             setOnClickListener { startVoiceSession() }
         }
+        executeButton = Button(this).apply {
+            text = "EXECUTE RECOGNIZED COMMAND"
+            isEnabled = false
+            setOnClickListener {
+                if (recognizedCommand != VoiceCommand.UNKNOWN) {
+                    startActivity(Intent(this@VoiceSessionActivity, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_ASSISTANT_COMMAND, recognizedCommand.name)
+                    })
+                    status.text = "Command sent to ULTRON. You approved this navigation action."
+                    isEnabled = false
+                }
+            }
+        }
         updateLanguageLabel()
 
         val content = LinearLayout(this).apply {
@@ -101,6 +114,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             addView(listenButton, match())
             addView(transcript, match())
             addView(result, match())
+            addView(executeButton, match())
             addView(Button(this@VoiceSessionActivity).apply {
                 text = "SPEAK RESPONSE"
                 setOnClickListener { speakLocalResponse() }
@@ -223,14 +237,16 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showRecognizedCommand(spoken: String) {
         transcript.text = if (spoken.isBlank()) "No speech was recognized." else spoken
         val command = VoiceCommandPolicy.classify(spoken)
+        recognizedCommand = command
+        executeButton.isEnabled = command != VoiceCommand.UNKNOWN
         result.text = when (command) {
-            VoiceCommand.SHOW_TASKS -> "Recognized: SHOW TASKS. Task screen navigation is not connected yet; no action was executed."
-            VoiceCommand.OPEN_DEVICE_SETTINGS -> "Recognized: OPEN DEVICE SETTINGS. System settings navigation is not connected yet; no action was executed."
-            VoiceCommand.SHOW_PRIVACY -> "Recognized: SHOW PRIVACY. Privacy screen navigation is not connected yet; no action was executed."
-            VoiceCommand.HELP -> "Recognized: HELP. Command help is available in the next integration step."
+            VoiceCommand.SHOW_TASKS -> "Recognized: SHOW TASKS. Tap Execute to open the local task manager."
+            VoiceCommand.OPEN_DEVICE_SETTINGS -> "Recognized: OPEN DEVICE SETTINGS. Tap Execute to open Android system settings."
+            VoiceCommand.SHOW_PRIVACY -> "Recognized: SHOW PRIVACY. Tap Execute to review ULTRON privacy information."
+            VoiceCommand.HELP -> "Recognized: HELP. Tap Execute to view supported commands."
             VoiceCommand.UNKNOWN -> "Unknown command. ULTRON did not execute anything."
         }
-        status.text = "Recognition finished. You remain in control."
+        status.text = if (command == VoiceCommand.UNKNOWN) "Recognition finished. No action is available." else "Recognition finished. Review the result, then tap Execute if you want."
     }
 
     private fun speakLocalResponse() {
