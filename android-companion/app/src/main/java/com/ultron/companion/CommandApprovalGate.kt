@@ -8,19 +8,26 @@ import java.util.UUID
  * A process restart invalidates outstanding approvals by design.
  */
 object CommandApprovalGate {
-    private val pending = mutableMapOf<String, VoiceCommand>()
+    private var pendingToken: String? = null
+    private var pendingCommand: VoiceCommand? = null
 
     @Synchronized
     fun issue(command: VoiceCommand): String {
+        pendingToken = null
+        pendingCommand = null
         if (command == VoiceCommand.UNKNOWN) return ""
         val token = UUID.randomUUID().toString()
-        pending[token] = command
+        pendingToken = token
+        pendingCommand = command
         return token
     }
 
     @Synchronized
     fun consume(token: String, command: VoiceCommand): Boolean {
-        if (token.isBlank()) return false
-        return pending.remove(token) == command && command != VoiceCommand.UNKNOWN
+        val matches = token.isNotBlank() && token == pendingToken && command == pendingCommand &&
+            command != VoiceCommand.UNKNOWN
+        pendingToken = null
+        pendingCommand = null
+        return matches
     }
 }
