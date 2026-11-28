@@ -17,10 +17,11 @@ object TaskVoiceIntentPolicy {
 
     fun parse(input: String, nowMillis: Long = System.currentTimeMillis()): TaskVoiceIntent? {
         if (input.length > VoiceCommandPolicy.MAX_INPUT_LENGTH || input.any { it.isISOControl() }) return null
-        val normalized = input.trim().lowercase().replace(Regex("\\s+"), " ")
+        val rawNormalized = input.trim().replace(Regex("\\s+"), " ")
+        val normalized = rawNormalized.lowercase()
         if (normalized.isBlank()) return null
 
-        englishReminder.matchEntire(normalized)?.let { match ->
+        englishReminder.matchEntire(rawNormalized)?.let { match ->
             val title = safeTitle(match.groupValues[1].trim()) ?: return null
             val hour = match.groupValues[2].toIntOrNull() ?: return null
             val minute = match.groupValues[3].takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
@@ -34,7 +35,7 @@ object TaskVoiceIntentPolicy {
             return tomorrowAt(title, hour24, minute, nowMillis)
         }
 
-        val bengaliNormalized = normalized
+        val bengaliNormalized = rawNormalized
             .replace('০', '0').replace('১', '1').replace('২', '2').replace('৩', '3')
             .replace('৪', '4').replace('৫', '5').replace('৬', '6').replace('৭', '7')
             .replace('৮', '8').replace('৯', '9')
@@ -55,7 +56,7 @@ object TaskVoiceIntentPolicy {
         }
 
         val prefix = taskPrefixes.firstOrNull { normalized.startsWith(it) } ?: return null
-        val title = safeTitle(normalized.removePrefix(prefix).trim()) ?: return null
+        val title = safeTitle(rawNormalized.substring(prefix.length).trim()) ?: return null
         return TaskVoiceIntent(title, null)
     }
 
