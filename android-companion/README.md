@@ -96,3 +96,6 @@ The app requests no Internet, contacts, SMS, call-log, accessibility, or all-fil
 - History is private to the app's local SQLite database; no cloud sync or Internet access is used.
 - Retention is limited to 30 days and at most 100 entries. Users can disable future saving or clear all entries from Memory Center.
 - This is an opt-in activity log, not a semantic conversational memory or an AI model that learns personal facts.
+
+- Voice navigation carries a single-use in-process approval token. The exported launcher/dialer Activity ignores command extras without a valid token; process restart invalidates outstanding approvals.
+- Spoken feedback reports that a command was recognized and asks the user to tap Execute; it does not claim that navigation already happened.
