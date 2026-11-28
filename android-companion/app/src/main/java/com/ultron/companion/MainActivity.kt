@@ -347,8 +347,9 @@ class MainActivity : Activity() {
                 }, match())
             } else {
                 tasks.forEach { item ->
-                    val dueText = item.dueAt?.let {
-                        " · " + android.text.format.DateFormat.format("dd MMM, HH:mm", it)
+                    val dueText = item.dueAt?.let { due ->
+                        val state = if (!item.isCompleted && due < System.currentTimeMillis()) " · OVERDUE" else ""
+                        " · " + android.text.format.DateFormat.format("dd MMM, HH:mm", due) + state
                     }.orEmpty()
                     val row = Button(this).apply {
                         text = (if (item.isCompleted) "✓  " else "○  ") + "[${TaskPriority.label(item.priority).uppercase()}] " + item.title + dueText
