@@ -180,8 +180,11 @@ class MainActivity : Activity() {
 
     private fun handleAssistantCommandIntent(source: Intent?) {
         val raw = source?.getStringExtra(EXTRA_ASSISTANT_COMMAND) ?: return
+        val token = source.getStringExtra(EXTRA_COMMAND_APPROVAL_TOKEN) ?: return
         val command = runCatching { VoiceCommand.valueOf(raw) }.getOrNull() ?: return
         source.removeExtra(EXTRA_ASSISTANT_COMMAND)
+        source.removeExtra(EXTRA_COMMAND_APPROVAL_TOKEN)
+        if (!CommandApprovalGate.consume(token, command)) return
         executeAssistantCommand(command)
     }
 
@@ -756,6 +759,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_ASSISTANT_COMMAND = "com.ultron.companion.EXTRA_ASSISTANT_COMMAND"
+        const val EXTRA_COMMAND_APPROVAL_TOKEN = "com.ultron.companion.EXTRA_COMMAND_APPROVAL_TOKEN"
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATION_PERMISSION = 702
