@@ -32,7 +32,7 @@
         <a class="nav-link" href="#configuration-vault"><span>⌑</span> Configuration Vault</a>
         <a class="nav-link" href="#integrations"><span>◎</span> Integrations</a>
         <a class="nav-link" href="#capabilities"><span>✧</span> Capabilities</a>
-        <a class="nav-link" href="#security"><span>⬡</span> Security Center</a>
+        <a class="nav-link" href="#security"><span>⬡</span> Security Center</a><a class="nav-link" href="#privacy-controls"><span>◈</span> Privacy Controls</a>
         <a class="nav-link" href="#memory"><span>◉</span> Memory Engine</a><a class="nav-link" href="#tasks"><span>☷</span> Task Queue</a><a class="nav-link" href="#job-center"><span>⚙</span> Background Jobs</a><a class="nav-link" href="#workflow-center"><span>◇</span> Workflows & Reminders</a>
       </nav>
       <div class="sidebar-bottom">
@@ -97,6 +97,20 @@
           <div class="account-security-form"><div class="account-security-heading"><b>OPERATOR CREDENTIAL ROTATION</b><small>Changing your password revokes all other active sessions.</small></div><form id="password-change-form" class="workspace-form"><label>CURRENT PASSWORD<input name="currentPassword" id="current-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label><label>NEW PASSWORD<input name="newPassword" id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><button class="primary-button" id="password-change-submit" type="submit">UPDATE PASSWORD & REVOKE SESSIONS</button><div class="auth-error" id="password-change-error" role="alert" aria-live="polite"></div></form></div></article>
       </section>
 
+      <section class="panel privacy-center" id="privacy-controls">
+        <div class="panel-head"><div><span class="eyebrow">OPERATOR-OWNED DATA GOVERNANCE</span><h2>Privacy <span>Controls</span></h2></div><span class="live-tag"><i></i> EXPLICIT OPT-IN</span></div>
+        <div class="privacy-intro"><b>Your data stays under your control.</b><p>Optional access starts disabled. Turn on only the data categories and capabilities you want ULTRON to use. Changes are saved to the server and recorded in the audit trail.</p></div>
+        <form id="privacy-settings-form" class="privacy-settings-grid">
+          <label class="privacy-setting"><span><b>Personal memory context</b><small>Allow ULTRON to retrieve saved memory records when answering your requests. This does not delete stored memories.</small></span><input type="checkbox" name="assistantMemoryContextEnabled"></label>
+          <label class="privacy-setting"><span><b>Tasks & approval context</b><small>Allow task and approval details to be included in AI context and assistant planning.</small></span><input type="checkbox" name="taskAndApprovalContextEnabled"></label>
+          <label class="privacy-setting"><span><b>Conversation history context</b><small>Send recent messages for continuity. When off, only your latest message is sent to the AI provider.</small></span><input type="checkbox" name="conversationHistoryContextEnabled"></label>
+          <label class="privacy-setting"><span><b>Google Workspace read access</b><small>Permit read-only Gmail and Calendar access for briefings and analysis. Turning off blocks reads and new OAuth connections; it does not revoke an existing Google grant.</small></span><input type="checkbox" name="googleWorkspaceReadAccessEnabled"></label>
+          <label class="privacy-setting"><span><b>Voice input & output</b><small>Allow microphone voice mode and server speech synthesis. Browser microphone permission remains separately controlled by your browser.</small></span><input type="checkbox" name="voiceFeaturesEnabled"></label>
+          <label class="privacy-setting"><span><b>Personal data export</b><small>Allow downloading an account data backup from this admin panel.</small></span><input type="checkbox" name="dataExportEnabled"></label>
+          <div class="privacy-actions"><button class="primary-button" id="privacy-save" type="submit">SAVE PRIVACY SETTINGS</button><button class="secondary-button" id="privacy-export" type="button">DOWNLOAD MY DATA</button><span id="privacy-save-status" role="status" aria-live="polite">Sign in to load current settings.</span></div>
+        </form>
+        <small class="workspace-note">Privacy controls govern ULTRON application access. They cannot control provider-side retention after data has been sent to an enabled AI or Google service. Disable a setting before using sensitive conversations.</small>
+      </section>
       <section class="panel integrations-center" id="integrations">
         <div class="panel-head"><div><span class="eyebrow">ACCOUNT AUTHORIZATION</span><h2>Google <span>Integrations</span></h2></div><span class="live-tag"><i></i> READ-ONLY MODE</span></div>
         <div id="google-integrations" class="integration-list"><div class="empty-state">Sign in to inspect Google account connections.</div></div>
