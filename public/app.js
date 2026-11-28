@@ -380,3 +380,13 @@ initializeAuth();
   document.addEventListener("keydown",event=>{if(event.key==="Escape")close()});
   window.addEventListener("resize",()=>{if(window.innerWidth>760)close()},{passive:true});
 })();
+
+// Progressive Web App support. The service worker only caches public static assets;
+// authenticated API requests and operator data are deliberately never cached.
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then(registration => registration.update().catch(() => {}))
+      .catch(() => { /* Online command center remains fully usable without PWA support. */ });
+  }, { once: true });
+}
