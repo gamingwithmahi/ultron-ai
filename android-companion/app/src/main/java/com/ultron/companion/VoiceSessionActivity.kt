@@ -1,0 +1,326 @@
+package com.ultron.companion
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.Locale
+
+/**
+ * Visible, user-started voice session. Recognition is restricted to Android's on-device
+ * recognizer; this Activity never falls back to a network recognizer.
+ */
+class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var status: TextView
+    private lateinit var transcript: TextView
+    private lateinit var result: TextView
+    private lateinit var listenButton: Button
+    private lateinit var languageButton: Button
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var listening = false
+    private var selectedLanguage = LANG_BENGALI
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selectedLanguage = savedInstanceState?.getString(STATE_LANGUAGE) ?: LANG_BENGALI
+        tts = TextToSpeech(this, this)
+        render()
+        updateAvailability()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_LANGUAGE, selectedLanguage)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun render() {
+        status = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFFB8D7E5.toInt())
+            text = "Checking offline speech support…"
+        }
+        transcript = TextView(this).apply {
+            textSize = 18f
+            setTextColor(0xFFFFFFFF.toInt())
+            text = "Your recognized speech will appear here."
+            setPadding(0, dp(16), 0, dp(16))
+        }
+        result = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFF67E8F9.toInt())
+            text = "No command processed."
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        languageButton = Button(this).apply {
+            setOnClickListener {
+                selectedLanguage = if (selectedLanguage == LANG_BENGALI) LANG_ENGLISH else LANG_BENGALI
+                updateLanguageLabel()
+            }
+        }
+        listenButton = Button(this).apply {
+            text = "START LISTENING"
+            setOnClickListener { startVoiceSession() }
+        }
+        updateLanguageLabel()
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setBackgroundColor(0xFF07111D.toInt())
+            addView(TextView(this@VoiceSessionActivity).apply {
+                text = "ULTRON VOICE"
+                textSize = 28f
+                setTextColor(0xFF67E8F9.toInt())
+                gravity = Gravity.CENTER
+            }, match())
+            addView(TextView(this@VoiceSessionActivity).apply {
+                text = "ON-DEVICE PUSH-TO-TALK"
+                textSize = 11f
+                setTextColor(0xFF9AB8C9.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(20))
+            }, match())
+            addView(status, match())
+            addView(languageButton, match())
+            addView(listenButton, match())
+            addView(transcript, match())
+            addView(result, match())
+            addView(Button(this@VoiceSessionActivity).apply {
+                text = "SPEAK RESPONSE"
+                setOnClickListener { speakLocalResponse() }
+            }, match())
+            addView(Button(this@VoiceSessionActivity).apply {
+                text = "STOP / CLOSE"
+                setOnClickListener {
+                    stopRecognition()
+                    finish()
+                }
+            }, match())
+            addView(TextView(this@VoiceSessionActivity).apply {
+                text = "Privacy: microphone is used only after you tap Start Listening. This screen uses on-device recognition only. No audio is uploaded by ULTRON."
+                textSize = 12f
+                setTextColor(0xFF9AB8C9.toInt())
+                setPadding(0, dp(18), 0, 0)
+            }, match())
+        }
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun updateLanguageLabel() {
+        languageButton.text = if (selectedLanguage == LANG_BENGALI) {
+            "LANGUAGE: বাংলা"
+        } else {
+            "LANGUAGE: ENGLISH"
+        }
+    }
+
+    private fun updateAvailability() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            status.text = "Offline speech recognition requires Android 12 or newer. No network recognizer will be used."
+            listenButton.isEnabled = false
+            return
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            status.text = "No on-device speech recognition service is available. Install an offline-capable speech service or try another device. ULTRON will not use cloud fallback."
+            listenButton.isEnabled = false
+            return
+        }
+        status.text = "Offline speech recognition is available. Tap Start Listening when ready."
+        listenButton.isEnabled = true
+    }
+
+    private fun startVoiceSession() {
+        if (listening) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            updateAvailability()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
+            return
+        }
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { service ->
+                service.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        status.text = "Listening on this device…"
+                    }
+                    override fun onBeginningOfSpeech() {
+                        status.text = "Hearing speech…"
+                    }
+                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBufferReceived(buffer: ByteArray?) = Unit
+                    override fun onEndOfSpeech() {
+                        listening = false
+                        listenButton.text = "START LISTENING"
+                        status.text = "Processing speech on this device…"
+                    }
+                    override fun onError(error: Int) {
+                        listening = false
+                        listenButton.text = "START LISTENING"
+                        status.text = recognitionError(error)
+                    }
+                    override fun onResults(results: Bundle?) {
+                        listening = false
+                        listenButton.text = "START LISTENING"
+                        val spoken = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            .orEmpty()
+                        showRecognizedCommand(spoken)
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                        if (!partial.isNullOrBlank()) transcript.text = partial
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                })
+            }
+            val locale = if (selectedLanguage == LANG_BENGALI) Locale("bn", "BD") else Locale.US
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            listening = true
+            listenButton.text = "LISTENING…"
+            transcript.text = "Waiting for speech…"
+            result.text = "No action has been executed."
+            recognizer?.startListening(request)
+        } catch (_: SecurityException) {
+            listening = false
+            listenButton.text = "START LISTENING"
+            status.text = "Microphone permission was denied. No audio was processed."
+        } catch (_: Exception) {
+            listening = false
+            listenButton.text = "START LISTENING"
+            status.text = "Could not start the offline speech service on this device."
+        }
+    }
+
+    private fun showRecognizedCommand(spoken: String) {
+        transcript.text = if (spoken.isBlank()) "No speech was recognized." else spoken
+        val command = VoiceCommandPolicy.classify(spoken)
+        result.text = when (command) {
+            VoiceCommand.SHOW_TASKS -> "Recognized: SHOW TASKS. Task screen navigation is not connected yet; no action was executed."
+            VoiceCommand.OPEN_DEVICE_SETTINGS -> "Recognized: OPEN DEVICE SETTINGS. System settings navigation is not connected yet; no action was executed."
+            VoiceCommand.SHOW_PRIVACY -> "Recognized: SHOW PRIVACY. Privacy screen navigation is not connected yet; no action was executed."
+            VoiceCommand.HELP -> "Recognized: HELP. Command help is available in the next integration step."
+            VoiceCommand.UNKNOWN -> "Unknown command. ULTRON did not execute anything."
+        }
+        status.text = "Recognition finished. You remain in control."
+    }
+
+    private fun speakLocalResponse() {
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            status.text = "Text-to-Speech engine is not ready."
+            return
+        }
+        val locale = if (selectedLanguage == LANG_BENGALI) Locale("bn", "BD") else Locale.US
+        val localVoice = engine.voices
+            ?.filterNot { it.isNetworkConnectionRequired }
+            ?.firstOrNull { it.locale.language == locale.language }
+            ?: engine.voices
+                ?.filterNot { it.isNetworkConnectionRequired }
+                ?.firstOrNull { it.locale.language == Locale.US.language }
+        if (localVoice == null) {
+            status.text = "No matching offline voice is installed. Install a local voice in Android Text-to-Speech settings."
+            return
+        }
+        engine.voice = localVoice
+        val message = if (selectedLanguage == LANG_BENGALI) {
+            "আমি আলট্রন। আপনার কমান্ড শনাক্ত করেছি। আপনার অনুমতি ছাড়া কোনো কাজ সম্পন্ন করব না।"
+        } else {
+            "I am ULTRON. I recognized your command. I will not perform actions without your approval."
+        }
+        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ultron-local-response")
+    }
+
+    override fun onInit(statusCode: Int) {
+        ttsReady = statusCode == TextToSpeech.SUCCESS
+        if (!ttsReady && ::status.isInitialized) status.text = "Text-to-Speech is unavailable on this device."
+    }
+
+    private fun stopRecognition() {
+        try {
+            recognizer?.stopListening()
+            recognizer?.cancel()
+            recognizer?.destroy()
+        } catch (_: Exception) {
+            // Release is best-effort during lifecycle shutdown.
+        }
+        recognizer = null
+        listening = false
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MICROPHONE) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                startVoiceSession()
+            } else {
+                status.text = "Microphone permission denied. Voice session remains off."
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        stopRecognition()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
+    }
+
+    private fun recognitionError(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error. Try again."
+        SpeechRecognizer.ERROR_CLIENT -> "Speech session stopped."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
+        SpeechRecognizer.ERROR_NETWORK,
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Offline recognizer reported a service error. No cloud fallback was attempted."
+        SpeechRecognizer.ERROR_NO_MATCH -> "No speech match found. Try again."
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy. Try again in a moment."
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap Start Listening to retry."
+        else -> "Speech recognition failed (code $error)."
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun match() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    companion object {
+        private const val REQUEST_MICROPHONE = 810
+        private const val STATE_LANGUAGE = "voice_language"
+        private const val LANG_BENGALI = "bn"
+        private const val LANG_ENGLISH = "en"
+    }
+}
