@@ -18,7 +18,7 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 ## Local productivity foundation
 - Private SQLite task store with add, list, complete/reopen, and delete operations.
 - Task titles are trimmed and validated (1–120 characters; control characters rejected).
-- Task data stays in app-private local storage; no Internet, account sync, calendar access, or reminder scheduling is enabled in this phase.
+- Task data stays in app-private local storage; no Internet, account sync, or calendar access is enabled in this phase.
 - Unit tests cover task-title validation.
 
 ## Local task reminders
