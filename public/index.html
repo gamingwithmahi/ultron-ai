@@ -262,6 +262,9 @@
             <label>ACTION TYPE<select name="actionType"><option value="send_message">Send message</option><option value="publish_content">Publish content</option><option value="delete_data">Delete data</option><option value="financial_action">Financial action</option><option value="other">Other action</option></select></label>
             <label>RISK LEVEL<select name="risk"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
             <label>DETAILS<textarea name="details" maxlength="1000" rows="3" placeholder="Describe exactly what should happen. No action is executed by this approval record." required></textarea></label>
+            <label>CAPABILITY BINDING (OPTIONAL)<select name="capabilityId"><option value="">Generic review record only</option><option value="gmail.send">Gmail Send</option><option value="gmail.modify">Gmail Modify / Delete</option><option value="whatsapp.send">WhatsApp Send</option><option value="calendar.write">Calendar Write</option><option value="youtube.publish">YouTube Publish</option><option value="files.delete_permanently">Permanent File Delete</option></select></label>
+            <label>EXACT TARGET<input name="target" maxlength="200" placeholder="Recipient, event, channel or exact file identifier"></label>
+            <label>EXACT ACTION PAYLOAD (JSON)<textarea name="actionPayload" maxlength="8192" rows="4" placeholder='{"subject":"Reviewed subject","body":"Exact reviewed content"}'></textarea></label>
             <button class="primary-button" type="submit">＋ CREATE APPROVAL REQUEST</button>
             <small>Creating a request does not execute the action. This is a review record only.</small>
           </form>
