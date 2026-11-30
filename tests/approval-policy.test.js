@@ -259,3 +259,44 @@ test("approval payload rejects oversized and deeply nested JSON", () => {
   for (let i = 0; i < 10; i++) nested = { child: nested };
   assert.match(validateApprovalRequest({ ...base, actionPayload: nested }).error, /nesting/);
 });
+
+
+test("approval ownership is included in the integrity digest and review is identity-bound", () => {
+  const { createApprovalRecord, reviewApproval } = require("../lib/approval-policy");
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  const item = createApprovalRecord({
+    title: "Send reviewed email",
+    details: "Send only the exact message described in the payload.",
+    actionType: "send_message",
+    risk: "high",
+    capabilityId: "gmail.send",
+    target: "recipient@example.com",
+    actionPayload: { subject: "Status", body: "Reviewed message" }
+  }, now, "operator-one").value;
+  assert.equal(item.ownerId, "operator-one");
+  const wrongOperator = reviewApproval(item, "approved", now, "operator-two", "operator-two");
+  assert.equal(wrongOperator.ok, false);
+  assert.equal(wrongOperator.conflict, true);
+  assert.match(wrongOperator.error, /different operator/i);
+  assert.equal(item.status, "pending");
+  const correctOperator = reviewApproval(item, "approved", now, "operator-one", "operator-one");
+  assert.equal(correctOperator.ok, true);
+  assert.equal(item.reviewedBy, "operator-one");
+  assert.equal(item.executionEnabled, false);
+  assert.equal(item.executionStatus, "not_executed");
+});
+
+test("approval owner identity is protected by the request integrity digest", () => {
+  const { createApprovalRecord, reviewApproval } = require("../lib/approval-policy");
+  const item = createApprovalRecord({
+    title: "Review calendar change",
+    details: "Review the exact calendar change before any future action.",
+    actionType: "other",
+    risk: "medium"
+  }, new Date(), "operator-one").value;
+  item.ownerId = "operator-two";
+  const result = reviewApproval(item, "approved", new Date(), "operator-two", "operator-two");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /integrity check failed/i);
+  assert.equal(item.status, "pending");
+});
