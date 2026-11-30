@@ -249,8 +249,8 @@ app.get("/api/executive/brain",auth,googleOAuthLimiter,async(q,r)=>{
  const connectedServices=[];
  if(gmail.connected)connectedServices.push("gmail");
  if(calendar.connected)connectedServices.push("calendar");
- const registry=agentOrchestrator.buildAgentRegistry({connectedServices,openAiConfigured:!!process.env.OPENAI_API_KEY});
  const privacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);
+ const registry=agentOrchestrator.buildAgentRegistry({connectedServices,googleWorkspaceReadAccessEnabled:privacy.googleWorkspaceReadAccessEnabled,openAiConfigured:!!process.env.OPENAI_API_KEY});
  const tasks=privacy.taskAndApprovalContextEnabled?taskIntel.summarizeTasks(store.tasks).tasks:[];
  const approvals=privacy.taskAndApprovalContextEnabled?store.approvals:[];
  const operations=workflowEngine.buildOperationsSnapshot({
