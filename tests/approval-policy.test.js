@@ -336,3 +336,15 @@ test("approval session binding is protected by the request digest", () => {
   assert.equal(result.ok, false);
   assert.match(result.error, /integrity check failed/i);
 });
+
+
+test("approval records are visible only to their owning operator and authenticated session",()=>{
+ const {createApprovalRecord,canAccessApproval}=require("../lib/approval-policy");
+ const item=createApprovalRecord({title:"Private message draft",details:"Review exact private content before any external action.",actionType:"send_message",risk:"high"},new Date(),"operator-one","session-alpha").value;
+ assert.equal(canAccessApproval(item,"operator-one","session-alpha"),true);
+ assert.equal(canAccessApproval(item,"operator-two","session-alpha"),false);
+ assert.equal(canAccessApproval(item,"operator-one","session-beta"),false);
+ assert.equal(canAccessApproval(item,"operator-one",""),false);
+ const legacy={id:"legacy",status:"pending"};
+ assert.equal(canAccessApproval(legacy,"operator-one","session-alpha"),true);
+});

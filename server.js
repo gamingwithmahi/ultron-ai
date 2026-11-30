@@ -298,7 +298,7 @@ app.post("/api/notifications/read-all",auth,checkCsrf,async(_q,r)=>{const at=new
 app.get("/api/approvals",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired){audit("approval.expired","Approval expired: "+item.title);notify("approval","Approval request expired",item.title)}await persist()}
- r.set("Cache-Control","no-store");r.json({approvals:store.approvals});
+ const operatorId=store.admin&&store.admin.username||"operator";const visible=store.approvals.filter(item=>approvalPolicy.canAccessApproval(item,operatorId,_q.sessionId));r.set("Cache-Control","no-store");r.json({approvals:visible});
 });
 app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  const validation=approvalPolicy.validateApprovalRequest(q.body||{});
