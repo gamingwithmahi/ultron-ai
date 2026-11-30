@@ -151,6 +151,52 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   const authenticatedCookies = cookieHeader([...bootstrapCookies, ...setupCookies]);
   const newCsrf = csrfFrom(setupCookies) || csrf;
 
+  const privateSessions = await request(baseUrl, "/api/security/sessions");
+  assert.equal(privateSessions.status, 401);
+  const sessionInventory = await request(baseUrl, "/api/security/sessions", { cookies: authenticatedCookies });
+  assert.equal(sessionInventory.status, 200);
+  assert.equal(sessionInventory.headers.get("cache-control"), "no-store");
+  const firstInventory = await sessionInventory.json();
+  assert.equal(firstInventory.sessions.length, 1);
+  assert.equal(firstInventory.sessions[0].current, true);
+  assert.ok(firstInventory.sessions[0].deviceLabel);
+  assert.doesNotMatch(JSON.stringify(firstInventory), new RegExp(sessionValue.split("=")[1].replace(/[.*+?^${}()|[\]\\]/g, "\\  const privateCapabilities = await request(baseUrl, "/api/security/capabilities");")));
+
+  const secondLogin = await request(baseUrl, "/api/auth/login", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    csrf: newCsrf,
+    body: { username: "operator", password: "Initial-Strong-Password-123!" }
+  });
+  assert.equal(secondLogin.status, 200);
+  const secondCookies = setCookies(secondLogin);
+  const secondSessionCookie = secondCookies.find(value => value.startsWith("ultron_session="));
+  assert.ok(secondSessionCookie);
+  const secondSessionValue = secondSessionCookie.split(";", 1)[0];
+  const twoSessions = await request(baseUrl, "/api/security/sessions", { cookies: authenticatedCookies });
+  assert.equal((await twoSessions.json()).sessions.length, 2);
+
+  const revokeWithoutCsrf = await request(baseUrl, "/api/security/sessions/revoke-others", {
+    method: "POST",
+    cookies: authenticatedCookies
+  });
+  assert.equal(revokeWithoutCsrf.status, 403);
+  const revokeOthers = await request(baseUrl, "/api/security/sessions/revoke-others", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    csrf: newCsrf
+  });
+  assert.equal(revokeOthers.status, 200);
+  assert.equal((await revokeOthers.json()).revokedCount, 1);
+  const revokedOtherSession = await request(baseUrl, "/api/auth/me", { cookies: secondSessionValue });
+  assert.equal((await revokedOtherSession.json()).authenticated, false);
+  const retainedCurrentSession = await request(baseUrl, "/api/auth/me", { cookies: authenticatedCookies });
+  assert.equal((await retainedCurrentSession.json()).authenticated, true);
+  const remainingSessions = await request(baseUrl, "/api/security/sessions", { cookies: authenticatedCookies });
+  const remainingInventory = await remainingSessions.json();
+  assert.equal(remainingInventory.sessions.length, 1);
+  assert.equal(remainingInventory.sessions[0].current, true);
+
   const privateCapabilities = await request(baseUrl, "/api/security/capabilities");
   assert.equal(privateCapabilities.status, 401);
 
