@@ -24,7 +24,7 @@ test("approval create takes a transaction-scoped queue lock before enforcing the
 });
 
 test("approval queue limit is checked inside the same serialized transaction",async()=>{
- const {pool,calls}=poolWith(async sql=>sql.includes("COUNT(*)")?{rows:[{count:50}]}:{rowCount:1,rows:[]});
+ const {pool,calls}=poolWith(async sql=>sql.includes("SELECT payload FROM ultron_approvals WHERE status='pending'")?{rows:Array.from({length:50},()=>({payload:{status:"pending",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString()}})}:{rowCount:1,rows:[]});
  const item=policy.createApprovalRecord({title:"Review draft",details:"Review exact draft before any external action.",actionType:"send_message",risk:"medium"}).value;
  const result=await repository.createApproval(pool,item);
  assert.equal(result.ok,false);
@@ -70,4 +70,21 @@ test("approval review returns conflict if revision-checked update affects no row
  const result=await repository.reviewApproval(pool,{id:item.id,decision:"rejected",operatorId:"operator",sessionId:""});
  assert.equal(result.ok,false);
  assert.equal(result.status,409);
+});
+
+
+test("approval creation replays an identical idempotency key without inserting twice",async()=>{
+ const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},new Date(),"operator","session").value;
+ const calls=[];
+ const client={query:async(sql,params)=>{calls.push({sql,params});if(sql.includes("SELECT request_hash,response,expires_at"))return{rowCount:1,rows:[{request_hash:item.requestDigest,response:item,expires_at:new Date(Date.now()+3600000)}]};return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.createApproval({connect:async()=>client},item,{key:"request-key-00000001",scope:"approval-create:session",requestHash:item.requestDigest});
+ assert.equal(result.ok,true);assert.equal(result.replayed,true);assert.equal(result.value.id,item.id);
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO ultron_approvals")),false);
+});
+
+test("approval idempotency rejects reuse of a key with a different request digest",async()=>{
+ const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},new Date(),"operator","session").value;
+ const client={query:async sql=>sql.includes("SELECT request_hash,response,expires_at")?{rowCount:1,rows:[{request_hash:"f".repeat(64),response:item,expires_at:new Date(Date.now()+3600000)}]}:{rowCount:1,rows:[]},release(){}};
+ const result=await repository.createApproval({connect:async()=>client},item,{key:"request-key-00000002",scope:"approval-create:session",requestHash:item.requestDigest});
+ assert.equal(result.ok,false);assert.equal(result.status,409);
 });

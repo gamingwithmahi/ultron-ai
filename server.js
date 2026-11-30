@@ -319,9 +319,14 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  const created=approvalPolicy.createApprovalRecord(validation.value,new Date(),store.admin&&store.admin.username,q.sessionId);
  if(!created.ok)return r.status(400).json({error:created.error});
  const item=created.value;
+ const idempotencyKey=String(q.get("Idempotency-Key")||"").trim();
+ if(idempotencyKey && !/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey))return r.status(400).json({error:"Idempotency-Key must be 16–128 URL-safe characters."});
+ const ownerScope=crypto.createHash("sha256").update(String(store.admin&&store.admin.username||"operator")+":"+String(q.sessionId||"")).digest("hex");
+ const idempotency={key:idempotencyKey,scope:"approval-create:"+ownerScope,requestHash:item.requestDigest};
  if(pool){
-  const saved=await approvalRepository.createApproval(pool,item);
+  const saved=await approvalRepository.createApproval(pool,item,idempotency);
   if(!saved.ok)return r.status(saved.status||409).json({error:saved.error});
+  if(saved.replayed){r.set("Cache-Control","no-store");return r.status(200).json({approval:saved.value,replayed:true,executionEnabled:false,executionStatus:"not_executed"});}
   store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
  }else{
   const pending=store.approvals.filter(x=>x.status==="pending"&&!approvalPolicy.isExpired(x)).length;
