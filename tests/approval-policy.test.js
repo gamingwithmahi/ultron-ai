@@ -348,3 +348,27 @@ test("approval records are visible only to their owning operator and authenticat
  const legacy={id:"legacy",status:"pending"};
  assert.equal(canAccessApproval(legacy,"operator-one","session-alpha"),true);
 });
+
+
+test("new approvals receive risk-based SLA deadlines independent of expiry TTL",()=>{
+ const {createApprovalRecord,SLA_TARGETS_MS,getSlaState}=require("../lib/approval-policy");
+ const now=new Date("2026-11-30T12:00:00.000Z");
+ for(const risk of ["critical","high","medium","low"]){
+  const item=createApprovalRecord({title:"Review sensitive request",details:"Inspect the request and decide whether it may proceed.",actionType:"other",risk},now).value;
+  assert.equal(item.slaPolicyVersion,1);
+  assert.equal(Date.parse(item.slaDueAt)-now.getTime(),SLA_TARGETS_MS[risk]);
+  assert.equal(getSlaState(item,now.getTime()).status,"on_track");
+  assert.equal(getSlaState(item,Date.parse(item.slaDueAt)).status,"breached");
+  item.status="approved";
+  assert.equal(getSlaState(item,now.getTime()).status,"closed");
+ }
+});
+
+test("legacy approval records get a deterministic risk-based SLA fallback",()=>{
+ const {getSlaState,SLA_TARGETS_MS}=require("../lib/approval-policy");
+ const createdAt="2026-11-30T12:00:00.000Z";
+ const item={status:"pending",risk:"high",createdAt};
+ assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high-1).status,"on_track");
+ assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high).status,"breached");
+ assert.equal(getSlaState({status:"pending",createdAt:"bad"},Date.now()).status,"unknown");
+});
