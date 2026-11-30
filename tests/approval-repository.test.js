@@ -116,7 +116,7 @@ test("scheduled expiry updates the authoritative row and appends audit in one tr
  const statements=[];
  const client={query:async(sql,params)=>{
   statements.push({sql,params});
-  if(sql.includes("SELECT id,payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{id:item.id,payload:structuredClone(item),revision:5}]};
+  if(sql.includes("SELECT id,payload,revision FROM ultron_approvals")){assert.equal(params,undefined,"expiry scan query must not bind unused parameters");return{rowCount:1,rows:[{id:item.id,payload:structuredClone(item),revision:5}]};}
   if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:6}]};
   if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
   return{rowCount:1,rows:[]};
