@@ -220,7 +220,7 @@ test("capability-bound approval records require an exact target and JSON payload
     { ...base, target: "" },
     { ...base, actionPayload: "not-json" },
     { ...base, actionPayload: [] },
-    { ...base, actionPayload: { __proto__: { polluted: true } } }
+    { ...base, actionPayload: JSON.parse('{"__proto__":{"polluted":true}}') }
   ]) assert.equal(validateApprovalRequest(invalid).ok, false);
 });
 
