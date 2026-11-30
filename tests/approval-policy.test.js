@@ -152,7 +152,7 @@ test("new approval records are bound to immutable request details and never exec
   }, now);
   assert.equal(created.ok, true);
   const item = created.value;
-  assert.equal(item.policyVersion, 2);
+  assert.equal(item.policyVersion, 3);
   assert.equal(item.executionEnabled, false);
   assert.equal(item.executionStatus, "not_executed");
   assert.equal(item.expiresAt, new Date(now.getTime() + DEFAULT_TTL_MS).toISOString());
@@ -201,4 +201,61 @@ test("approval review rejects repeat decisions and expires stale requests", () =
   const result = reviewApproval(expired, "approved", staleTime);
   assert.equal(result.ok, false);
   assert.equal(expired.status, "expired");
+});
+
+
+test("capability-bound approval records require an exact target and JSON payload", () => {
+  const base = {
+    title: "Send reviewed email",
+    details: "Send only the exact message described in the payload.",
+    actionType: "send_message",
+    risk: "high",
+    capabilityId: "gmail.send",
+    target: "recipient@example.com",
+    actionPayload: { subject: "Status", body: "Reviewed message" }
+  };
+  assert.equal(validateApprovalRequest(base).ok, true);
+  for (const invalid of [
+    { ...base, capabilityId: "money.transfer" },
+    { ...base, target: "" },
+    { ...base, actionPayload: "not-json" },
+    { ...base, actionPayload: [] },
+    { ...base, actionPayload: { __proto__: { polluted: true } } }
+  ]) assert.equal(validateApprovalRequest(invalid).ok, false);
+});
+
+test("approval fingerprint binds capability, target and exact payload", () => {
+  const { createApprovalRecord, reviewApproval } = require("../lib/approval-policy");
+  const input = {
+    title: "Send reviewed email",
+    details: "Send only the exact message described in the payload.",
+    actionType: "send_message",
+    risk: "high",
+    capabilityId: "gmail.send",
+    target: "recipient@example.com",
+    actionPayload: { subject: "Status", body: "Reviewed message" }
+  };
+  const item = createApprovalRecord(input).value;
+  item.actionPayload.body = "Altered message";
+  const result = reviewApproval(item, "approved");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /integrity check failed/i);
+  assert.equal(item.status, "pending");
+  assert.equal(item.executionEnabled, false);
+});
+
+test("approval payload rejects oversized and deeply nested JSON", () => {
+  const base = {
+    title: "Send reviewed email",
+    details: "Send only the exact message described in the payload.",
+    actionType: "send_message",
+    risk: "high",
+    capabilityId: "gmail.send",
+    target: "recipient@example.com",
+    actionPayload: { body: "x".repeat(9000) }
+  };
+  assert.match(validateApprovalRequest(base).error, /8 KB/);
+  let nested = "leaf";
+  for (let i = 0; i < 10; i++) nested = { child: nested };
+  assert.match(validateApprovalRequest({ ...base, actionPayload: nested }).error, /nesting/);
 });
