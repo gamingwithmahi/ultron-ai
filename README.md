@@ -19,6 +19,13 @@ ULTRON is a self-hosted, operator-controlled AI dashboard built with Node.js, Ex
 ## Capability boundaries
 ULTRON is an operator-controlled assistant foundation, not an unrestricted autonomous agent. Gmail and Calendar access is read-only. Approval records do not execute external actions. New audit events are SHA-256 hash-chained and can be checked for accidental or unauthorized modification; this is tamper-evident, not immutable against an administrator who can rewrite the database and recompute hashes. Historical pre-upgrade events remain readable as legacy, unsealed records. YouTube, WhatsApp, Android calling, live market feeds, and real trading are not active capabilities in this release. Chat history is held in the browser session and is not written to the ULTRON database by the chat route. Knowledge records are stored only when the operator explicitly saves them.
 
+## Session security and device inventory
+- The authenticated `GET /api/security/sessions` endpoint lists active sessions with a non-secret SHA-256 session reference, creation/expiry timestamps, and a bounded User-Agent label.
+- Raw session bearer tokens and client IP addresses are never returned or stored by this inventory feature.
+- The CSRF-protected `POST /api/security/sessions/revoke-others` endpoint revokes every other active session while preserving the operator's current session.
+- PostgreSQL installations store the User-Agent label through migration 5; local development stores the same metadata in process memory. Session durability still depends on PostgreSQL.
+- The Security Center provides an explicit confirmation before revoking other sessions.
+
 ## Capability policy and safety boundary
 - The authenticated `GET /api/security/capabilities` endpoint exposes the live, read-only capability matrix with `Cache-Control: no-store`.
 - Capability evaluation is deny-by-default. Unknown capability identifiers are denied.
