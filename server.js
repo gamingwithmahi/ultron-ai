@@ -23,6 +23,7 @@ const workflowEngine=require("./lib/workflow-engine");
 const taskIntel=require("./lib/task-intelligence");
 const notificationIntel=require("./lib/notification-intelligence");
 const focusEngine=require("./lib/focus-sessions");
+const executiveBrain=require("./lib/executive-brain");
 const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
 const auditLog=require("./lib/audit-log");
@@ -240,6 +241,29 @@ app.get("/api/agents/:id",auth,async(q,r)=>{
  const agent=agentOrchestrator.getAgent(q.params.id,{connectedServices,openAiConfigured:!!process.env.OPENAI_API_KEY});
  if(!agent)return r.status(404).json({error:"Agent not found"});
  r.set("Cache-Control","no-store");r.json({agent,executionEnabled:false});
+});
+app.get("/api/executive/brain",auth,googleOAuthLimiter,async(q,r)=>{
+ const [gmail,calendar]=await Promise.all([collectBriefingService("gmail"),collectBriefingService("calendar")]);
+ const connectedServices=[];
+ if(gmail.connected)connectedServices.push("gmail");
+ if(calendar.connected)connectedServices.push("calendar");
+ const registry=agentOrchestrator.buildAgentRegistry({connectedServices,openAiConfigured:!!process.env.OPENAI_API_KEY});
+ const privacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);
+ const tasks=privacy.taskAndApprovalContextEnabled?taskIntel.summarizeTasks(store.tasks).tasks:[];
+ const approvals=privacy.taskAndApprovalContextEnabled?store.approvals:[];
+ const operations=workflowEngine.buildOperationsSnapshot({
+  reminders:store.reminders,workflows:store.workflows,tasks:privacy.taskAndApprovalContextEnabled?store.tasks:[],
+  approvals,notifications:store.notifications,focusSessions:store.focusSessions
+ });
+ const brain=executiveBrain.buildExecutiveBrain({
+  tasks,reminders:store.reminders,workflows:store.workflows,approvals,
+  notifications:store.notifications,focusSessions:store.focusSessions,
+  agents:registry.agents,calendar,gmail,operations,
+  question:String(q.query.question||"").slice(0,500),now:new Date()
+ });
+ brain.dataSources.taskAndApprovalContext=privacy.taskAndApprovalContextEnabled;
+ brain.dataSources.memoryContext=privacy.assistantMemoryContextEnabled;
+ r.set("Cache-Control","no-store");r.json({brain});
 });
 app.get("/api/notifications",auth,(_q,r)=>{const data=notificationIntel.summarizeNotifications(store.notifications);r.set("Cache-Control","no-store");r.json({...data,unread:data.summary.unread})});
 app.patch("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const item=store.notifications.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Notification not found"});item.readAt=item.readAt||new Date().toISOString();await persist();r.json({notification:item})});
