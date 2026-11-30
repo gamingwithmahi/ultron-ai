@@ -11,12 +11,26 @@ test("unknown capabilities are denied by default", () => {
   assert.equal(result.executionEnabled, false);
 });
 
-test("high-risk external actions remain hard denied even when approval is present", () => {
-  for (const id of ["gmail.send", "gmail.modify", "whatsapp.send", "money.transfer", "trading.execute", "trading.real_execute", "calendar.write", "youtube.publish", "files.delete_permanently", "files.delete_permanent"]) {
-    const result = policy.evaluateCapability(id, { approved: true, privacySettings: { googleWorkspaceReadAccessEnabled: true } });
+test("approved-action capabilities are visibly approval-required but never executable", () => {
+  const ids = ["gmail.send", "gmail.modify", "whatsapp.send", "calendar.write", "youtube.publish", "files.delete_permanently", "files.delete_permanent"];
+  for (const id of ids) {
+    const result = policy.evaluateCapability(id, { approved: true, approvalStatus: "approved", privacySettings: { googleWorkspaceReadAccessEnabled: true } });
     assert.equal(result.allowed, false, id);
     assert.equal(result.executionEnabled, false, id);
+    assert.equal(result.requiresApproval, true, id);
+    assert.equal(result.mode, "approval_required", id);
+    assert.equal(result.status, "approval_required", id);
+  }
+});
+
+test("money transfer and real trading remain hard blocked even if approval is supplied", () => {
+  for (const id of ["money.transfer", "trading.execute", "trading.real_execute"]) {
+    const result = policy.evaluateCapability(id, { approved: true, approvalStatus: "approved" });
+    assert.equal(result.allowed, false, id);
+    assert.equal(result.executionEnabled, false, id);
+    assert.equal(result.requiresApproval, false, id);
     assert.equal(result.mode, "hard_deny", id);
+    assert.equal(result.status, "blocked", id);
   }
 });
 
@@ -36,13 +50,18 @@ test("safe workspace capabilities are operator controlled and never external exe
   }
 });
 
-test("capability matrix publishes the safety invariants", () => {
+test("capability matrix publishes all fail-closed safety invariants", () => {
   const matrix = policy.buildCapabilityMatrix();
   assert.equal(matrix.default, "deny");
   assert.equal(matrix.safety.externalExecutionEnabled, false);
   assert.equal(matrix.safety.approvalCanEnableExecution, false);
+  assert.equal(matrix.safety.approvalRequiredActionsAreExecutable, false);
   assert.equal(matrix.safety.gmailSendingEnabled, false);
+  assert.equal(matrix.safety.gmailMutationEnabled, false);
   assert.equal(matrix.safety.whatsappSendingEnabled, false);
+  assert.equal(matrix.safety.calendarWritingEnabled, false);
+  assert.equal(matrix.safety.youtubePublishingEnabled, false);
+  assert.equal(matrix.safety.permanentFileDeletionEnabled, false);
   assert.equal(matrix.safety.moneyTransferEnabled, false);
   assert.equal(matrix.safety.realTradingEnabled, false);
 });
