@@ -135,3 +135,13 @@ test("agent API only inspects and exposes Google connections after explicit priv
   assert.equal((routes.match(/if\(pool&&googleWorkspaceReadAccessEnabled\)/g) || []).length, 2);
   assert.equal((routes.match(/googleWorkspaceReadAccessEnabled,openAiConfigured/g) || []).length, 2);
 });
+
+
+test("Executive Brain agent registry respects the same Google privacy opt-in", () => {
+  const fs = require("node:fs");
+  const server = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  const start = server.indexOf('app.get("/api/executive/brain",auth');
+  const end = server.indexOf('app.', start + 10);
+  const route = server.slice(start, end < 0 ? undefined : end);
+  assert.match(route, /googleWorkspaceReadAccessEnabled:privacy\.googleWorkspaceReadAccessEnabled/);
+});
