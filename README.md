@@ -5,7 +5,7 @@ ULTRON is a self-hosted, operator-controlled AI dashboard built with Node.js, Ex
 > Production note: CI success is not a substitute for live database, provider, backup-restore, and security acceptance tests. Complete the checklist below before storing important data.
 
 ## Features
-- Responsive command-center dashboard with health telemetry and diagnostics.
+- Responsive command-center dashboard with health telemetry and diagnostics.\n- Evidence-first public web research with source provenance, domain deduplication, publication-date handling, freshness labels, and conservative evidence-quality assessment.
 - Administrator setup and login using Node.js scrypt password hashing.
 - Signed HTTP-only session cookies, server-side revocation, CSRF validation, rate limiting, and a hash-chained audit integrity check.
 - Gemini or OpenAI server-side chat; provider credentials never enter browser code.
@@ -81,7 +81,7 @@ Open http://127.0.0.1:8080. On first run, create the administrator using `ULTRON
 | `AI_PROVIDER` | If chat enabled | `gemini` or `openai`. |
 | `GEMINI_API_KEY` | Gemini | Server-side Gemini API key. |
 | `GEMINI_MODEL` | Gemini | Model identifier; defaults to `gemini-3.5-flash-lite`. |
-| `OPENAI_API_KEY` | OpenAI | Server-side OpenAI API key. |
+| `OPENAI_API_KEY` | OpenAI | Server-side OpenAI API key. |\n| `BRAVE_SEARCH_API_KEY` | Optional research | Server-side Brave Search API key; enables authenticated, rate-limited public web research. Keep private; without it the Research Engine reports not configured and does not fabricate results. |
 | `OPENAI_MODEL` | OpenAI | Model identifier; defaults to `gpt-6.2-astra`. |
 | `ELEVENLABS_API_KEY` | Voice | Server-side ElevenLabs API key with Text to Speech permission. |
 | `ELEVENLABS_VOICE_ID` | Voice | Voice ID accessible to that ElevenLabs account. |
@@ -159,3 +159,12 @@ All rights reserved.
 - Gmail and Calendar inputs continue through the existing read-only capability guard and privacy settings. No Gmail send/modify, WhatsApp send, money transfer, real trading, publishing, or other external-write executor is added.
 - Dashboard refreshes the Executive Brain after task and approval changes. PWA static cache version is incremented; authenticated API responses remain uncached.
 - Automated coverage is in `tests/executive-brain.test.js`; this deterministic planning layer is not a claim of autonomous LLM agent execution.
+
+
+## Verified Research Engine
+- The authenticated `GET /api/research?q=...` endpoint uses the fixed Brave Search API endpoint; user-supplied URLs are never fetched by the server.
+- Configure `BRAVE_SEARCH_API_KEY` privately in the host environment to enable live search. Without the key, the endpoint returns an explicit `RESEARCH_PROVIDER_NOT_CONFIGURED` response and never fabricates sources.
+- Queries are bounded to 240 characters, the endpoint is rate-limited, provider calls time out after 10 seconds, and oversized/invalid provider responses are rejected.
+- Results are HTTPS-only, deduplicated by canonical URL, limited to eight sources, and include domain, retrieval timestamp, provider-supplied publication timestamp (when parseable), freshness, and a coarse domain-authority label.
+- Confidence describes evidence coverage only; it is not a factual truth score. Search snippets are leads, not verified full-text evidence. Users must open primary sources and check claim-level support.
+- Research is read-only and is not connected to Gmail, WhatsApp, payments, broker execution, publishing, or any external-write executor.
