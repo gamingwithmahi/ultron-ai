@@ -160,7 +160,7 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   assert.equal(firstInventory.sessions.length, 1);
   assert.equal(firstInventory.sessions[0].current, true);
   assert.ok(firstInventory.sessions[0].deviceLabel);
-  assert.notEqual(firstInventory.sessions[0].id, sessionValue.split("=")[1]);
+  assert.notEqual(firstInventory.sessions[0].id, sessionValue.split("=")[1].split(".")[0]);
 
   const secondLogin = await request(baseUrl, "/api/auth/login", {
     method: "POST",
