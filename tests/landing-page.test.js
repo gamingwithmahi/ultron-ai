@@ -41,3 +41,17 @@ test("decorative landing scripts do not use dynamic code execution or collect da
   assert.ok(!js.includes("eval(") && !js.includes("new Function(") && !js.includes("debugger;"));
   assert.ok(!js.includes("fetch(") && !js.includes("XMLHttpRequest") && !js.includes("sendBeacon"));
 });
+
+test("admin workspace provides consistent landing, approval and privacy navigation", () => {
+  const admin = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
+  const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
+  assert.match(admin, /class="sidebar-quick-links"[\s\S]*?href="\/" target="_blank" rel="noopener noreferrer"/);
+  assert.match(admin, /class="workspace-page-links"[\s\S]*?PUBLIC LANDING PAGE[\s\S]*?data-open-approvals/);
+  assert.match(admin, /class="approval-header-link" href="\/" target="_blank" rel="noopener noreferrer"/);
+  assert.match(admin, /data-open-privacy/);
+  assert.match(app, /document\.querySelectorAll\("\[data-open-privacy\]"\)/);
+  assert.match(app, /closeApprovalCenter\(\)[\s\S]*?privacy-controls/);
+  assert.match(styles, /\.workspace-page-links/);
+  assert.match(styles, /\.approval-header-link/);
+});

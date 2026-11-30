@@ -265,3 +265,16 @@ body.approval-open{overflow:hidden}
 
 /* Approval Control Room usability, accessibility and operator feedback */
 .approval-search-label{display:block;margin:8px 0 5px;color:#82a8c4;font:600 8px Orbitron;letter-spacing:.5px}.approval-search{width:100%;margin:0 0 9px;padding:10px 12px;border:1px solid #3e819f66;border-radius:7px;background:#081827;color:#e6f6ff;font:inherit;font-size:11px}.approval-search:focus-visible,.approval-room-table tr:focus-visible{outline:2px solid #62eaff;outline-offset:2px}.approval-room-table tbody tr[role=button]{cursor:pointer}.approval-room-table tbody tr[role=button]:focus-visible{background:#12324a}.approval-item.approval-selected{outline:2px solid #5fe4ee;box-shadow:0 0 22px #38d9e744}.approval-room-panel button:disabled,.approval-form button:disabled{opacity:.55;cursor:wait}.approval-drawer[aria-hidden=true]{pointer-events:none}@media(prefers-reduced-motion:reduce){.approval-item.approval-selected{scroll-behavior:auto}}
+
+/* Consistent cross-page navigation for the public site, approval room and privacy workspace */
+.sidebar-quick-links{display:grid;gap:6px;margin:12px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+.sidebar-quick-links a{display:flex;align-items:center;gap:9px;min-height:34px;padding:7px 9px;border:1px solid #3c8eaa33;border-radius:6px;color:#9bc7df;text-decoration:none;font:600 8px Orbitron,sans-serif;letter-spacing:.45px;transition:background .2s,border-color .2s}
+.sidebar-quick-links a span{color:#69dff0;font-size:14px}.sidebar-quick-links a:hover,.workspace-page-links a:hover{background:#103047;border-color:#53c9e477}
+.workspace-page-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 18px 8px}
+.workspace-page-links a{display:grid;grid-template-columns:28px 1fr;align-items:center;column-gap:9px;padding:12px;background:linear-gradient(120deg,#0b2032,#091625);border:1px solid #3c8eaa44;border-radius:8px;text-decoration:none;transition:background .2s,border-color .2s}
+.workspace-page-links a>span{grid-row:span 2;display:grid;place-items:center;width:27px;height:27px;border:1px solid #52cbe966;border-radius:7px;color:#74e9f5;font-size:15px}
+.workspace-page-links b{color:#c5e8f7;font:700 8px Orbitron,sans-serif;letter-spacing:.45px}
+.workspace-page-links small{margin-top:4px;color:#789bb5;font-size:10px;line-height:1.4}
+.approval-header-link{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:7px 9px;border:1px solid #4c9db355;border-radius:6px;background:#0a2031;color:#9bd9eb;text-decoration:none;white-space:nowrap;font:600 8px Orbitron,sans-serif;letter-spacing:.4px;cursor:pointer}
+.approval-header-link:hover{border-color:#62eaff;color:#d5f8ff}
+@media(max-width:760px){.workspace-page-links{grid-template-columns:1fr;margin:12px 12px 8px}.approval-drawer-tools{flex-wrap:wrap;justify-content:flex-end;gap:6px}.approval-header-link{font-size:7px;padding:6px}.sidebar-quick-links{grid-template-columns:1fr 1fr}.sidebar-quick-links a{font-size:7px}}
