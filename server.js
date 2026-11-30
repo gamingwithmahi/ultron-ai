@@ -316,7 +316,7 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
 app.get("/api/approval-events",auth,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Durable SLA event history requires PostgreSQL.",code:"APPROVAL_EVENTS_REQUIRE_POSTGRES"});
  const ownerHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
- const result=await pool.query("SELECT id,approval_id,event_type,title,risk,occurred_at,acknowledged_at FROM ultron_approval_events WHERE owner_session_hash=$1 OR owner_session_hash IS NULL ORDER BY occurred_at DESC LIMIT 50",[ownerHash]);
+ const result=await pool.query("SELECT id,approval_id,event_type,title,risk,occurred_at,acknowledged_at FROM ultron_approval_events WHERE owner_session_hash=$1 ORDER BY occurred_at DESC LIMIT 50",[ownerHash]);
  r.set("Cache-Control","no-store");r.json({events:result.rows,delivery:{mode:"in_app_only",externalNotifications:false}});
 });
 app.patch("/api/approval-events/:id/acknowledge",auth,checkCsrf,async(q,r)=>{
@@ -324,7 +324,9 @@ app.patch("/api/approval-events/:id/acknowledge",auth,checkCsrf,async(q,r)=>{
  const ownerHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
  const result=await pool.query("UPDATE ultron_approval_events SET acknowledged_at=COALESCE(acknowledged_at,NOW()) WHERE id=$1 AND (owner_session_hash=$2 OR owner_session_hash IS NULL) RETURNING id,acknowledged_at",[q.params.id,ownerHash]);
  if(!result.rowCount)return r.status(404).json({error:"Approval event not found"});
- r.json({event:result.rows[0]});
+ audit("approval.sla_event_acknowledged","Approval SLA event acknowledged: "+q.params.id);
+ await persist();
+ r.set("Cache-Control","no-store");r.json({event:result.rows[0]});
 });
 app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
  const{decision}=q.body||{};
