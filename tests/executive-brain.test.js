@@ -105,6 +105,6 @@ test("Executive Brain API is authenticated and dashboard panels are connected", 
   assert.ok(server.includes("collectBriefingService(\"calendar\")"));
   assert.ok(html.includes('id="executive-brain"'));
   assert.ok(html.includes('id="executive-approval-gates"'));
-  assert.ok(client.includes('api("/api/executive/brain"'));
+  assert.ok(client.includes('"/api/executive/brain"+suffix'));
   assert.ok(client.includes("data handoffs are proposals only") || html.includes("Agent handoffs are proposals only"));
 });
