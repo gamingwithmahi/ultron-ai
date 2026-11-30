@@ -231,14 +231,16 @@ app.post("/api/auth/password",auth,checkCsrf,passwordChangeLimiter,async(q,r)=>{
 app.get("/api/overview",auth,(_q,r)=>r.json({assistant:"ULTRON",mode:"SECURE FOUNDATION",security:"approval_required",agents:[{id:"personal",name:"Personal Assistant",state:"standby"},{id:"research",name:"Research Agent",state:"standby"},{id:"memory",name:"Memory Engine",state:"planned"},{id:"communications",name:"Communications",state:"planned"},{id:"market",name:"Market Intelligence",state:"simulation"}],activity:store.audit.slice(0,8).map(x=>({time:x.at,label:x.detail,kind:x.event}))}));
 app.get("/api/agents",auth,async(_q,r)=>{
  const connectedServices=[];
- if(pool){try{const result=await pool.query("SELECT service FROM ultron_google_connections");for(const row of result.rows)connectedServices.push(row.service)}catch{return r.status(503).json({error:"Unable to inspect integration registry"})}}
- const registry=agentOrchestrator.buildAgentRegistry({connectedServices,openAiConfigured:!!process.env.OPENAI_API_KEY});
+ const googleWorkspaceReadAccessEnabled=privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled;
+ if(pool&&googleWorkspaceReadAccessEnabled){try{const result=await pool.query("SELECT service FROM ultron_google_connections");for(const row of result.rows)connectedServices.push(row.service)}catch{return r.status(503).json({error:"Unable to inspect integration registry"})}}
+ const registry=agentOrchestrator.buildAgentRegistry({connectedServices,googleWorkspaceReadAccessEnabled,openAiConfigured:!!process.env.OPENAI_API_KEY});
  r.set("Cache-Control","no-store");r.json(registry);
 });
 app.get("/api/agents/:id",auth,async(q,r)=>{
  const connectedServices=[];
- if(pool){try{const result=await pool.query("SELECT service FROM ultron_google_connections");for(const row of result.rows)connectedServices.push(row.service)}catch{return r.status(503).json({error:"Unable to inspect integration registry"})}}
- const agent=agentOrchestrator.getAgent(q.params.id,{connectedServices,openAiConfigured:!!process.env.OPENAI_API_KEY});
+ const googleWorkspaceReadAccessEnabled=privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled;
+ if(pool&&googleWorkspaceReadAccessEnabled){try{const result=await pool.query("SELECT service FROM ultron_google_connections");for(const row of result.rows)connectedServices.push(row.service)}catch{return r.status(503).json({error:"Unable to inspect integration registry"})}}
+ const agent=agentOrchestrator.getAgent(q.params.id,{connectedServices,googleWorkspaceReadAccessEnabled,openAiConfigured:!!process.env.OPENAI_API_KEY});
  if(!agent)return r.status(404).json({error:"Agent not found"});
  r.set("Cache-Control","no-store");r.json({agent,executionEnabled:false});
 });
