@@ -125,3 +125,13 @@ test("risk classifier denies unknown capabilities even when action label looks r
   assert.equal(mismatched.risk, "critical");
   assert.equal(mismatched.executionEnabled, false);
 });
+
+
+test("agent API only inspects and exposes Google connections after explicit privacy opt-in", () => {
+  const fs = require("node:fs");
+  const server = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  const routes = server.slice(server.indexOf('app.get("/api/agents",auth'), server.indexOf('app.get("/api/executive/brain",auth'));
+  assert.equal((routes.match(/googleWorkspaceReadAccessEnabled=privacyPolicy\.normalizePrivacySettings\(store\.privacySettings\)\.googleWorkspaceReadAccessEnabled/g) || []).length, 2);
+  assert.equal((routes.match(/if\(pool&&googleWorkspaceReadAccessEnabled\)/g) || []).length, 2);
+  assert.equal((routes.match(/googleWorkspaceReadAccessEnabled,openAiConfigured/g) || []).length, 2);
+});
