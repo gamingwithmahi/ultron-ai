@@ -76,6 +76,17 @@ test("cross-source lexical overlap can flag a potential conflict without claimin
   assert.match(review.method, /does not establish semantic agreement/);
 });
 
+test("claim extraction splits multiple sentences and retains each source URL", () => {
+  const candidates = research.sentenceCandidates([{
+    url: "https://source.example/report",
+    domain: "source.example",
+    excerpt: "The national programme expanded reliable digital access for rural households during the latest reporting year. Independent auditors reviewed the programme results and published detailed findings for public scrutiny."
+  }]);
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates[0].sourceUrl, "https://source.example/report");
+  assert.match(candidates[1].text, /^Independent auditors/);
+});
+
 test("same-domain copies are not counted as independent corroboration", () => {
   const review = research.buildClaimReview([
     { url: "https://example.com/a", domain: "example.com", excerpt: "The programme improved public access and reduced waiting times for citizens across the country." },
