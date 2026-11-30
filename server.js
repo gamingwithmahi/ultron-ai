@@ -24,6 +24,7 @@ const taskIntel=require("./lib/task-intelligence");
 const notificationIntel=require("./lib/notification-intelligence");
 const focusEngine=require("./lib/focus-sessions");
 const executiveBrain=require("./lib/executive-brain");
+const researchEngine=require("./lib/research-engine");
 const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
 const auditLog=require("./lib/audit-log");
@@ -267,6 +268,27 @@ app.get("/api/executive/brain",auth,googleOAuthLimiter,async(q,r)=>{
  brain.dataSources.taskAndApprovalContext=privacy.taskAndApprovalContextEnabled;
  brain.dataSources.memoryContext=privacy.assistantMemoryContextEnabled;
  r.set("Cache-Control","no-store");r.json({brain});
+});
+app.get("/api/research",auth,rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{
+ const validation=researchEngine.validateQuery(q.query.q||"");
+ if(!validation.ok)return r.status(400).json({error:validation.error,code:"RESEARCH_QUERY_INVALID"});
+ const apiKey=String(process.env.BRAVE_SEARCH_API_KEY||"").trim();
+ if(!apiKey)return r.status(503).json({error:"Live research provider is not configured. Add BRAVE_SEARCH_API_KEY in the private server environment.",code:"RESEARCH_PROVIDER_NOT_CONFIGURED",researchEnabled:false});
+ try{
+  const response=await fetch(researchEngine.buildSearchUrl(validation.query),{
+   headers:{"Accept":"application/json","X-Subscription-Token":apiKey},
+   signal:AbortSignal.timeout(10000)
+  });
+  if(!response.ok)return r.status(502).json({error:"Search provider temporarily unavailable.",code:"RESEARCH_PROVIDER_ERROR"});
+  const raw=await response.text();
+  if(raw.length>256000)return r.status(502).json({error:"Search provider response exceeded the safe size limit.",code:"RESEARCH_RESPONSE_TOO_LARGE"});
+  let payload;try{payload=JSON.parse(raw)}catch{return r.status(502).json({error:"Search provider returned invalid data.",code:"RESEARCH_INVALID_RESPONSE"})}
+  const pack=researchEngine.buildResearchPack({query:validation.query,results:payload&&payload.web&&payload.web.results||[],now:new Date()});
+  r.set("Cache-Control","no-store");r.json({research:pack,provider:"Brave Search",providerConfigured:true});
+ }catch(error){
+  const timeout=error&&error.name==="TimeoutError";
+  r.status(502).json({error:timeout?"Research provider timed out.":"Research request failed safely; retry later.",code:timeout?"RESEARCH_TIMEOUT":"RESEARCH_FAILED"});
+ }
 });
 app.get("/api/notifications",auth,(_q,r)=>{const data=notificationIntel.summarizeNotifications(store.notifications);r.set("Cache-Control","no-store");r.json({...data,unread:data.summary.unread})});
 app.patch("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const item=store.notifications.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Notification not found"});item.readAt=item.readAt||new Date().toISOString();await persist();r.json({notification:item})});
