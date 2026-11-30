@@ -159,3 +159,18 @@ button:disabled{cursor:not-allowed}
 .security-capability-state.allowed{color:var(--green);background:rgba(72,190,137,.1)}
 .security-capability-state.blocked{color:var(--amber);background:rgba(235,170,75,.1)}
 @media(max-width:560px){.security-capability-row{align-items:flex-start}.security-capability-state{margin-top:2px}}
+
+
+/* Active login session inventory */
+.security-sessions{display:grid;gap:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:10px 0}
+.security-session-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-bottom:1px solid var(--border)}
+.security-session-row:last-child{border-bottom:0}
+.security-session-info{display:grid;gap:4px;min-width:0}
+.security-session-info b{font-size:.78rem;overflow-wrap:anywhere}
+.security-session-info small{font-size:.68rem;color:var(--muted);line-height:1.45}
+.security-session-state{flex:none;border-radius:6px;padding:5px 7px;font-size:.6rem;font-weight:800;letter-spacing:.07em}
+.security-session-state.current{color:var(--green);background:rgba(72,190,137,.1)}
+.security-session-state.other{color:var(--amber);background:rgba(235,170,75,.1)}
+#revoke-other-sessions{margin:8px 0 14px}
+#revoke-other-sessions[hidden]{display:none}
+@media(max-width:560px){.security-session-row{align-items:flex-start;flex-direction:column}.security-session-state{margin-top:2px}}
