@@ -140,7 +140,7 @@ See [SECURITY.md](SECURITY.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [d
 All rights reserved.
 
 
-## Progressive Web App (PWA)
+## System health and security events\n- The authenticated System Monitor exposes process CPU sampling, Node memory usage, host memory pressure, uptime, and a measured PostgreSQL `SELECT 1` latency. Values are live measurements at request time, not estimates or dashboard placeholders.\n- Detailed health telemetry is private, `no-store`, and excludes environment variables, process identifiers, credentials, and raw request headers. CPU sampling uses a short bounded interval.\n- Failed administrator sign-in and rejected password-change events appear in the dashboard security feed. A local in-app alert is rate-limited; no email, WhatsApp, SMS, or push alert is sent.\n- Security events are operational visibility, not an intrusion detection service. They do not capture IP addresses or usernames.\n\n## Progressive Web App (PWA)
 - The authenticated command center at `/admin` declares an installable web app manifest and ULTRON icon.
 - On supported secure origins, the browser registers a service worker for a small, explicit public-asset allowlist.
 - Only the public stylesheet, application script, icon, and manifest are eligible for offline asset caching.
