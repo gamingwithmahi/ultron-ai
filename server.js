@@ -323,17 +323,19 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  if(idempotencyKey && !/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey))return r.status(400).json({error:"Idempotency-Key must be 16–128 URL-safe characters."});
  const ownerScope=crypto.createHash("sha256").update(String(store.admin&&store.admin.username||"operator")+":"+String(q.sessionId||"")).digest("hex");
  const idempotency={key:idempotencyKey,scope:"approval-create:"+ownerScope,requestHash:item.requestDigest};
+ let committedAudit=null;
  if(pool){
   const saved=await approvalRepository.createApproval(pool,item,idempotency);
   if(!saved.ok)return r.status(saved.status||409).json({error:saved.error});
   if(saved.replayed){r.set("Cache-Control","no-store");return r.status(200).json({approval:saved.value,replayed:true,executionEnabled:false,executionStatus:"not_executed"});}
+  committedAudit=saved.auditEvent||null;
   store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
  }else{
   const pending=store.approvals.filter(x=>x.status==="pending"&&!approvalPolicy.isExpired(x)).length;
   if(pending>=50)return r.status(429).json({error:"Approval queue limit reached. Review pending requests first."});
   store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
  }
- audit("approval.created","Approval requested: "+item.title+" ["+item.actionType+"/"+item.risk+"]");
+ if(committedAudit){store.audit.unshift(committedAudit);store.audit=store.audit.slice(0,300)}else audit("approval.created","Approval requested: "+item.title+" ["+item.actionType+"/"+item.risk+"]");
  notify("approval","Approval awaiting review",item.title);await persist();r.status(201).json({approval:item});
 });
 app.get("/api/approval-events",auth,async(q,r)=>{
@@ -345,7 +347,7 @@ app.get("/api/approval-events",auth,async(q,r)=>{
 app.patch("/api/approval-events/:id/acknowledge",auth,checkCsrf,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Durable SLA event history requires PostgreSQL."});
  const ownerHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
- const result=await pool.query("UPDATE ultron_approval_events SET acknowledged_at=COALESCE(acknowledged_at,NOW()) WHERE id=$1 AND (owner_session_hash=$2 OR owner_session_hash IS NULL) RETURNING id,acknowledged_at",[q.params.id,ownerHash]);
+ const result=await pool.query("UPDATE ultron_approval_events SET acknowledged_at=COALESCE(acknowledged_at,NOW()) WHERE id=$1 AND owner_session_hash=$2 RETURNING id,acknowledged_at",[q.params.id,ownerHash]);
  if(!result.rowCount)return r.status(404).json({error:"Approval event not found"});
  audit("approval.sla_event_acknowledged","Approval SLA event acknowledged: "+q.params.id);
  await persist();
@@ -363,7 +365,7 @@ app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
   }
   const item=reviewed.value;
   const cacheIndex=store.approvals.findIndex(entry=>entry.id===item.id);if(cacheIndex>=0)store.approvals[cacheIndex]=item;
-  audit("approval."+decision,item.title+" was "+decision+"; external execution remains disabled");
+  if(reviewed.auditEvent){store.audit.unshift(reviewed.auditEvent);store.audit=store.audit.slice(0,300)}else audit("approval."+decision,item.title+" was "+decision+"; external execution remains disabled");
   notify("approval","Approval "+decision,item.title);await persist();
   r.json({approval:item,revision:reviewed.revision,executionEnabled:false,executionStatus:"not_executed"});
   return;

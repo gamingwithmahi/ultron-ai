@@ -88,3 +88,23 @@ test("approval idempotency rejects reuse of a key with a different request diges
  const result=await repository.createApproval({connect:async()=>client},item,{key:"request-key-00000002",scope:"approval-create:session",requestHash:item.requestDigest});
  assert.equal(result.ok,false);assert.equal(result.status,409);
 });
+
+
+test("approval listing scopes strictly to exact operator and session ownership",async()=>{
+ let queryText="";
+ const pool={query:async(sql)=>{queryText=sql;return{rows:[]}}};
+ await repository.listForSession(pool,"operator","a".repeat(64));
+ assert.match(queryText,/owner_id=\$1 AND owner_session_hash=\$2/);
+ assert.doesNotMatch(queryText,/IS NULL/);
+});
+
+test("approval creation commits its audit record in the same transaction",async()=>{
+ const statements=[];
+ const item=policy.createApprovalRecord({title:"Review transaction",details:"Check the durable audit record atomically.",actionType:"other",risk:"low"},new Date(),"operator","session").value;
+ const client={query:async(sql)=>{statements.push(sql);if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};if(sql.includes("SELECT payload FROM ultron_approvals"))return{rowCount:0,rows:[]};return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.createApproval({connect:async()=>client},item);
+ assert.equal(result.ok,true);
+ assert.ok(result.auditEvent.hash);
+ assert.ok(statements.findIndex(x=>x.includes("INSERT INTO ultron_approvals"))<statements.findIndex(x=>x.includes("INSERT INTO ultron_audit")));
+ assert.equal(statements.at(-1),"COMMIT");
+});
