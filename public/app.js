@@ -63,7 +63,7 @@ async function loadDiagnostics(){
   const events=alerts.events||[];
   $("security-alert-feed").innerHTML=events.length?events.slice(0,8).map(item=>'<article class="security-alert-row '+escapeHtml(item.severity)+'"><span class="security-alert-indicator"></span><div><b>'+escapeHtml(item.title)+'</b><p>'+escapeHtml(item.detail)+'</p><small>'+escapeHtml(item.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+' · '+prettyTime(item.at)+'</small></div><span class="security-alert-severity">'+escapeHtml(item.severity.toUpperCase())+'</span></article>').join(""):'<div class="empty-state">No recent security events. Authentication alerts will appear here.</div>';
   $("diagnostics-list").innerHTML=data.checks.map(item=>{
-   const good=["connected","configured"].includes(item.status),warn=["not_configured","local_json","not_connected","disabled"].includes(item.status);
+   const good=["connected","configured","current","verified","postgres_persistent","active","oauth_ready","disabled"].includes(item.status),warn=["not_configured","local_json","not_connected","behind","unavailable"].includes(item.status);
    const state=good?"good":warn?"warn":"bad";
    return '<article class="diagnostic-row"><div><b>'+escapeHtml(item.label)+'</b><small>'+escapeHtml(item.detail)+'</small></div><span class="diagnostic-state '+state+'">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></article>';
   }).join("");
