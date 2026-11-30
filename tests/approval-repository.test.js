@@ -24,7 +24,7 @@ test("approval create takes a transaction-scoped queue lock before enforcing the
 });
 
 test("approval queue limit is checked inside the same serialized transaction",async()=>{
- const {pool,calls}=poolWith(async sql=>sql.includes("SELECT payload FROM ultron_approvals WHERE status='pending'")?{rows:Array.from({length:50},()=>({payload:{status:"pending",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString()}})}:{rowCount:1,rows:[]});
+ const {pool,calls}=poolWith(async sql=>sql.includes("SELECT payload FROM ultron_approvals WHERE status='pending'")?{rows:Array.from({length:50},()=>({payload:{status:"pending",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString()}}))}:{rowCount:1,rows:[]});
  const item=policy.createApprovalRecord({title:"Review draft",details:"Review exact draft before any external action.",actionType:"send_message",risk:"medium"}).value;
  const result=await repository.createApproval(pool,item);
  assert.equal(result.ok,false);
