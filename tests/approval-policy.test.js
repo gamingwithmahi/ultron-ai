@@ -300,3 +300,39 @@ test("approval owner identity is protected by the request integrity digest", () 
   assert.match(result.error, /integrity check failed/i);
   assert.equal(item.status, "pending");
 });
+
+
+test("approval review is bound to the creating authenticated session", () => {
+  const { createApprovalRecord, reviewApproval } = require("../lib/approval-policy");
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  const item = createApprovalRecord({
+    title: "Review calendar change",
+    details: "Review the exact calendar change before any future action.",
+    actionType: "other",
+    risk: "medium"
+  }, now, "operator", "session-alpha").value;
+  assert.equal(typeof item.ownerSessionId, "string");
+  assert.equal(item.ownerSessionId.length, 64);
+  const otherSession = reviewApproval(item, "approved", now, "operator", "operator", "session-beta");
+  assert.equal(otherSession.ok, false);
+  assert.equal(otherSession.conflict, true);
+  assert.match(otherSession.error, /different authenticated session/i);
+  assert.equal(item.status, "pending");
+  const creatingSession = reviewApproval(item, "approved", now, "operator", "operator", "session-alpha");
+  assert.equal(creatingSession.ok, true);
+  assert.equal(creatingSession.value.executionEnabled, false);
+});
+
+test("approval session binding is protected by the request digest", () => {
+  const { createApprovalRecord, reviewApproval } = require("../lib/approval-policy");
+  const item = createApprovalRecord({
+    title: "Review exact operation",
+    details: "Do not alter this request after it is created.",
+    actionType: "other",
+    risk: "medium"
+  }, new Date(), "operator", "session-alpha").value;
+  item.ownerSessionId = "0".repeat(64);
+  const result = reviewApproval(item, "approved", new Date(), "operator", "operator", "session-alpha");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /integrity check failed/i);
+});
