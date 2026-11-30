@@ -173,6 +173,14 @@
  <div id="executive-decision" class="executive-decision" aria-live="polite">Decision support uses only current workspace records and deterministic rules.</div>
  <small class="workspace-note">Agent handoffs are proposals only. No agent runs external actions. Gmail, WhatsApp, money transfers, real trading, publishing and other sensitive actions remain approval-gated; approval never enables execution.</small>
 </section>
+<section class="panel research-center" id="verified-research">
+ <div class="panel-head"><div><span class="eyebrow">EVIDENCE & SOURCE INTELLIGENCE</span><h2>Verified <span>Research Engine</span></h2></div><span class="registry-state planned">READ ONLY</span></div>
+ <form id="research-form" class="executive-question-form"><label for="research-query">SEARCH A QUESTION OR TOPIC</label><div><input id="research-query" maxlength="240" minlength="3" required placeholder="e.g. Bangladesh AI policy 2026"><button class="primary-button" type="submit">RESEARCH</button></div></form>
+ <div id="research-status" class="executive-decision" aria-live="polite">Live research requires a server-side search provider key. No query is sent until you submit it.</div>
+ <div id="research-summary" class="executive-brain-metrics"></div>
+ <div id="research-sources" class="executive-brain-list"><div class="empty-state">No research sources loaded.</div></div>
+ <small class="workspace-note">Sources are search leads, not proof. Publication dates are never invented. Search snippets are not full-text verification. Research does not access Gmail/Calendar content and cannot perform external actions.</small>
+</section>
 <section class="panel notification-center" id="notifications"><div class="panel-head"><div><span class="eyebrow">OPERATOR EVENT INBOX</span><h2>Notification <span>Center</span></h2></div><button class="secondary-button compact-button" id="notifications-read-all" type="button">✓ MARK ALL READ</button></div><div class="notification-toolbar"><span id="notification-summary">No notifications loaded.</span><button class="secondary-button compact-button" id="notifications-refresh" type="button">↻ REFRESH</button></div><div class="notification-list" id="notification-list"><div class="empty-state">Sign in to load notifications.</div></div><small class="workspace-note">In-app alerts only. Push, email, and WhatsApp notifications are not enabled.</small></section>
       <section class="workspace-grid">
         <article class="panel workspace-panel" id="tasks">
