@@ -159,6 +159,20 @@
  <small class="workspace-note">Heuristic assistance based on message metadata and existing workspace records. Email bodies, links and attachments are not opened. Drafts are suggestions only; no email is sent and no calendar event is changed.</small>
 </section>
 <section class="panel registry-center" id="agent-registry"><div class="panel-head"><div><span class="eyebrow">CAPABILITY & PERMISSION DIRECTORY</span><h2>Agent <span>Registry</span></h2></div><button class="secondary-button compact-button" id="agents-refresh" type="button">↻ REFRESH AGENTS</button></div><div class="registry-summary" id="registry-summary">Loading verified agent capabilities…</div><div class="registry-grid" id="registry-grid"><div class="empty-state">Sign in to inspect agent capabilities.</div></div><small class="workspace-note">Statuses reflect configured capabilities. Planned agents cannot run. Approval records never execute actions.</small></section>
+<section class="panel executive-brain" id="executive-brain">
+ <div class="panel-head"><div><span class="eyebrow">CENTRAL INTELLIGENCE & GOVERNANCE</span><h2>ULTRON <span>Executive Brain</span></h2></div><button class="secondary-button compact-button" id="executive-brain-refresh" type="button">↻ REFRESH BRAIN</button></div>
+ <div class="executive-brain-status" id="executive-brain-status">Loading central orchestrator…</div>
+ <div class="executive-brain-metrics" id="executive-brain-metrics"><span>ACTIVE TASKS <b>—</b></span><span>RISKS <b>—</b></span><span>PENDING APPROVALS <b>—</b></span><span>AGENT HANDOFFS <b>—</b></span></div>
+ <div class="executive-brain-columns">
+  <article><h3>DAILY EXECUTIVE BRIEFING</h3><div id="executive-briefing-headline" class="executive-briefing-headline">Awaiting verified workspace data.</div><div id="executive-recommendations" class="executive-brain-list"></div></article>
+  <article><h3>TOP PRIORITIES & RISK ANALYSIS</h3><div id="executive-priorities" class="executive-brain-list"></div><div id="executive-risks" class="executive-brain-list"></div></article>
+  <article><h3>AGENT-TO-AGENT COORDINATION</h3><div id="executive-coordination" class="executive-brain-list"></div></article>
+  <article><h3>APPROVAL GATE MONITOR</h3><div id="executive-approval-gates" class="executive-brain-list"></div></article>
+ </div>
+ <form id="executive-question-form" class="executive-question-form"><label for="executive-question">ASK ULTRON FOR A WORKSPACE DECISION</label><div><input id="executive-question" maxlength="500" placeholder="What should I focus on today? / আজ কোন কাজটি আগে করব?"><button class="primary-button" type="submit">ANALYZE</button></div></form>
+ <div id="executive-decision" class="executive-decision" aria-live="polite">Decision support uses only current workspace records and deterministic rules.</div>
+ <small class="workspace-note">Agent handoffs are proposals only. No agent runs external actions. Gmail, WhatsApp, money transfers, real trading, publishing and other sensitive actions remain approval-gated; approval never enables execution.</small>
+</section>
 <section class="panel notification-center" id="notifications"><div class="panel-head"><div><span class="eyebrow">OPERATOR EVENT INBOX</span><h2>Notification <span>Center</span></h2></div><button class="secondary-button compact-button" id="notifications-read-all" type="button">✓ MARK ALL READ</button></div><div class="notification-toolbar"><span id="notification-summary">No notifications loaded.</span><button class="secondary-button compact-button" id="notifications-refresh" type="button">↻ REFRESH</button></div><div class="notification-list" id="notification-list"><div class="empty-state">Sign in to load notifications.</div></div><small class="workspace-note">In-app alerts only. Push, email, and WhatsApp notifications are not enabled.</small></section>
       <section class="workspace-grid">
         <article class="panel workspace-panel" id="tasks">
