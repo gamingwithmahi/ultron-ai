@@ -372,3 +372,13 @@ test("legacy approval records get a deterministic risk-based SLA fallback",()=>{
  assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high).status,"breached");
  assert.equal(getSlaState({status:"pending",createdAt:"bad"},Date.now()).status,"unknown");
 });
+
+
+test("review completed within SLA stays closed after its deadline passes",()=>{
+ const {createApprovalRecord,reviewApproval,getSlaState}=require("../lib/approval-policy");
+ const createdAt=new Date("2026-11-30T12:00:00.000Z");
+ const item=createApprovalRecord({title:"Review on-time request",details:"Complete the review before the risk-based SLA expires.",actionType:"other",risk:"high"},createdAt).value;
+ const reviewedAt=new Date("2026-11-30T13:00:00.000Z");
+ assert.equal(reviewApproval(item,"approved",reviewedAt).ok,true);
+ assert.equal(getSlaState(item,new Date("2026-12-02T00:00:00.000Z").getTime()).status,"closed");
+});
