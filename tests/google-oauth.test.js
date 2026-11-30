@@ -4,8 +4,9 @@ const crypto = require("node:crypto");
 const oauth = require("../lib/google-oauth");
 
 test("Google connector requests read-only scopes separately", () => {
-  assert.deepEqual(oauth.SCOPES.gmail, ["https://www.googleapis.com/auth/gmail.readonly"]);
+  assert.deepEqual(oauth.SCOPES.gmail, ["https://www.googleapis.com/auth/gmail.metadata"]);
   assert.deepEqual(oauth.SCOPES.calendar, ["https://www.googleapis.com/auth/calendar.readonly"]);
+  assert.ok(!JSON.stringify(oauth.SCOPES).includes("gmail.readonly"));
   assert.ok(!JSON.stringify(oauth.SCOPES).includes("gmail.send"));
   assert.ok(!JSON.stringify(oauth.SCOPES).includes("calendar.events"));
 });
@@ -240,6 +241,24 @@ test("Google provider response body is bounded when Fetch text is available", as
   try {
     global.fetch = async () => ({ ok: true, headers: { get: () => null }, text: async () => " ".repeat(70 * 1024) });
     await assert.rejects(oauth.exchangeCode("code", "gmail"), /token exchange failed/);
+  } finally {
+    global.fetch = previousFetch;
+    for (const key of keys) old[key] === undefined ? delete process.env[key] : process.env[key] = old[key];
+  }
+});
+
+
+test("Gmail OAuth rejects broader legacy read scope even when metadata scope is also granted", async () => {
+  const keys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "ULTRON_TOKEN_ENCRYPTION_KEY"];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const previousFetch = global.fetch;
+  keys.forEach((key, index) => { process.env[key] = ["client-id", "client-secret", "https://example.test/callback", "m".repeat(40)][index]; });
+  try {
+    global.fetch = async () => ({ ok: true, json: async () => ({
+      access_token: "access", token_type: "Bearer", expires_in: 3600,
+      scope: ["openid", "email", ...oauth.SCOPES.gmail, "https://www.googleapis.com/auth/gmail.readonly"].join(" ")
+    }) });
+    await assert.rejects(oauth.exchangeCode("code", "gmail"), /broader Gmail permission/);
   } finally {
     global.fetch = previousFetch;
     for (const key of keys) old[key] === undefined ? delete process.env[key] : process.env[key] = old[key];
