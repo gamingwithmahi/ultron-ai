@@ -288,6 +288,23 @@ async function loadExecutiveBrain(){
 }
 $("executive-brain-refresh")?.addEventListener("click",loadExecutiveBrain);
 $("executive-question-form")?.addEventListener("submit",async event=>{event.preventDefault();await loadExecutiveBrain()});
+async function runVerifiedResearch(query){
+ const status=$("research-status"),sources=$("research-sources"),summary=$("research-summary");
+ if(!status||!sources||!summary)return;
+ status.textContent="Searching public web sources…";sources.innerHTML='<div class="empty-state">Collecting source records…</div>';summary.innerHTML="";
+ try{
+  const params=new URLSearchParams({q:query});
+  const {research,provider}=await api("/api/research?"+params.toString());
+  status.textContent="Research completed via "+provider+" · "+prettyTime(research.generatedAt)+" · "+research.assessment.confidence.toUpperCase()+" EVIDENCE CONFIDENCE";
+  summary.innerHTML=[["SOURCES",research.assessment.sourceCount],["INDEPENDENT DOMAINS",research.assessment.independentDomainCount],["OFFICIAL / EDUCATIONAL",research.assessment.officialOrEducationalSourceCount],["RECENT",research.assessment.recentSourceCount]].map(x=>'<span>'+x[0]+' <b>'+Number(x[1]||0)+'</b></span>').join("");
+  sources.innerHTML=research.sources.length?research.sources.map(item=>'<article class="executive-brain-item"><b>'+escapeHtml(item.title)+'</b><small>'+escapeHtml(item.domain)+' · '+escapeHtml(item.authority.replaceAll("_"," ").toUpperCase())+' · '+escapeHtml(item.freshness.toUpperCase())+' · '+(item.publishedAt?prettyTime(item.publishedAt):"PUBLICATION DATE UNKNOWN")+'</small><p>'+escapeHtml(item.excerpt||"No provider excerpt supplied.")+'</p><a href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener noreferrer">OPEN SOURCE ↗</a></article>').join(""):'<div class="empty-state">The provider returned no safe, usable sources.</div>';
+  status.textContent+=" · "+research.assessment.caveat;
+ }catch(error){
+  status.textContent=error.message.includes("provider is not configured")?"Live research is not yet connected. Configure BRAVE_SEARCH_API_KEY privately in Render environment settings, then redeploy.": "Research unavailable: "+error.message;
+  sources.innerHTML='<div class="empty-state">No verified source pack was produced.</div>';
+ }
+}
+$("research-form")?.addEventListener("submit",async event=>{event.preventDefault();const query=$("research-query")?.value.trim()||"";if(query.length>=3)await runVerifiedResearch(query)});
 async function loadNotifications(){
  const root=$("notification-list");if(!root)return;
  try{const data=await api("/api/notifications");$("notification-badge").textContent=String(data.unread);$("notification-summary").textContent=data.unread+" unread · "+data.notifications.length+" recent notifications · "+(data.summary?.critical||0)+" critical";
