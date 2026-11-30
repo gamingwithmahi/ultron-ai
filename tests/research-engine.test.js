@@ -53,3 +53,33 @@ test("search URL is fixed to the provider endpoint and encodes only a validated 
   assert.equal(url.searchParams.get("q"), "safe research query");
   assert.equal(url.searchParams.get("count"), "8");
 });
+
+test("candidate claim review preserves provenance and marks one-source claims unverified", () => {
+  const pack = research.buildResearchPack({
+    query: "Test public policy evidence",
+    now: new Date("2026-11-30T00:00:00Z"),
+    results: [{ url: "https://source-one.example/report", description: "The national digital service programme increased access for rural households during the latest reporting period. Officials published the annual service report with details." }]
+  });
+  assert.ok(pack.claimReview.claims.length > 0);
+  assert.equal(pack.claimReview.claims[0].originDomain, "source-one.example");
+  assert.equal(pack.claimReview.claims[0].status, "single_source_unverified");
+  assert.equal(pack.claimReview.claims[0].reviewRequired, true);
+});
+
+test("cross-source lexical overlap can flag a potential conflict without claiming proof", () => {
+  const review = research.buildClaimReview([
+    { url: "https://source-a.example/report", domain: "source-a.example", excerpt: "The policy will increase access for rural households and improve service delivery across remote communities." },
+    { url: "https://source-b.example/report", domain: "source-b.example", excerpt: "The policy will decrease access for rural households and reduce service delivery across remote communities." }
+  ]);
+  assert.ok(review.summary.potentialConflictCount >= 1);
+  assert.equal(review.claims.every(item => item.reviewRequired), true);
+  assert.match(review.method, /does not establish semantic agreement/);
+});
+
+test("same-domain copies are not counted as independent corroboration", () => {
+  const review = research.buildClaimReview([
+    { url: "https://example.com/a", domain: "example.com", excerpt: "The programme improved public access and reduced waiting times for citizens across the country." },
+    { url: "https://example.com/b", domain: "example.com", excerpt: "The programme improved public access and reduced waiting times for citizens across the country." }
+  ]);
+  assert.equal(review.summary.possibleCorroborationCount, 0);
+});
