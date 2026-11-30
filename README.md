@@ -148,3 +148,14 @@ All rights reserved.
 - The PWA is not an offline AI system: authentication, chat, database-backed features, and all API operations still require the server.
 - Browser installation availability and behavior depend on the browser and operating system. Use the browser's own Install or Add to Home Screen option when offered.
 - PWA privacy boundaries and manifest wiring are covered by `tests/pwa.test.js`.
+
+## Autonomous Intelligence & Executive Brain v1
+- The authenticated `/api/executive/brain` endpoint composes the existing agent registry, task ranking, workflow/reminder state, approval queue, notifications, and permitted Gmail/Calendar read-only metadata into one deterministic executive snapshot.
+- Central routing uses bounded intent rules and reports the selected agent; it does not imply that an unconfigured provider or planned agent can run.
+- Task coordination creates internal handoff proposals with explicit target-agent availability. Handoffs are review suggestions only; they do not start agents, call external services, or change task state.
+- Decision support cites the current workspace evidence it used and reports insufficient data rather than inventing missing facts.
+- Daily briefing ranks active work, flags overdue/blocked items, pending high-risk approvals, security alerts, reminders, calendar events, and read-only inbox counts.
+- Risk analysis fails closed for unknown capabilities. Sensitive actions require explicit operator approval; approved records remain review-only and never enable execution.
+- Gmail and Calendar inputs continue through the existing read-only capability guard and privacy settings. No Gmail send/modify, WhatsApp send, money transfer, real trading, publishing, or other external-write executor is added.
+- Dashboard refreshes the Executive Brain after task and approval changes. PWA static cache version is incremented; authenticated API responses remain uncached.
+- Automated coverage is in `tests/executive-brain.test.js`; this deterministic planning layer is not a claim of autonomous LLM agent execution.
