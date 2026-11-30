@@ -93,3 +93,18 @@ test("executive brain returns all seven requested capability groups", () => {
   assert.equal(result.riskAssessments[0].executionEnabled, false);
   assert.equal(result.approvalGate.approvalUnlocksExecution, false);
 });
+
+test("Executive Brain API is authenticated and dashboard panels are connected", () => {
+  const fs = require("node:fs");
+  const server = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  const html = fs.readFileSync(require.resolve("../public/index.html"), "utf8");
+  const client = fs.readFileSync(require.resolve("../public/app.js"), "utf8");
+  assert.ok(server.includes('app.get("/api/executive/brain",auth'));
+  assert.ok(server.includes("executiveBrain.buildExecutiveBrain"));
+  assert.ok(server.includes("collectBriefingService(\"gmail\")"));
+  assert.ok(server.includes("collectBriefingService(\"calendar\")"));
+  assert.ok(html.includes('id="executive-brain"'));
+  assert.ok(html.includes('id="executive-approval-gates"'));
+  assert.ok(client.includes('api("/api/executive/brain"'));
+  assert.ok(client.includes("data handoffs are proposals only") || html.includes("Agent handoffs are proposals only"));
+});
