@@ -67,6 +67,7 @@ async function googleAccessToken(service){
  const result=await pool.query("SELECT encrypted_tokens FROM ultron_google_connections WHERE service=$1",[service]);
  if(!result.rowCount)throw Object.assign(new Error("Google service is not connected"),{status:404});
  const token=await googleOAuth.readTokens(result.rows[0].encrypted_tokens);
+ if(service==="gmail"&&(!token.scopes.includes(googleOAuth.SCOPES.gmail[0])||token.scopes.includes("https://www.googleapis.com/auth/gmail.readonly")))throw Object.assign(new Error("Gmail connection uses an outdated or broader permission. Disconnect ULTRON, revoke its access in your Google Account, then reconnect for metadata-only access."),{status:403});
  if(token.encrypted!==result.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service=$1",[service,token.encrypted]);
  return token.accessToken;
 }
@@ -89,7 +90,7 @@ async function collectBriefingService(service){
     const message=await fetchGoogleJson("https://gmail.googleapis.com/gmail/v1/users/me/messages/"+encodeURIComponent(item.id)+"?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date",accessToken);
     const headers=message.payload&&message.payload.headers||[];
     const header=name=>(headers.find(x=>String(x.name).toLowerCase()===name.toLowerCase())||{}).value||"";
-    return{id:message.id,subject:String(header("Subject")||"(No subject)").slice(0,140),from:String(header("From")).slice(0,140),date:String(header("Date")).slice(0,80),snippet:String(message.snippet||"").slice(0,180),unread:(message.labelIds||[]).includes("UNREAD")};
+    return{id:message.id,subject:String(header("Subject")||"(No subject)").slice(0,140),from:String(header("From")).slice(0,140),date:String(header("Date")).slice(0,80),unread:(message.labelIds||[]).includes("UNREAD")};
    }));
    return{connected:true,items:messages};
   }
@@ -146,7 +147,7 @@ app.get("/api/integrations/google/gmail/messages",auth,googleOAuthLimiter,async(
    if(!response.ok)return null;
    const message=await response.json(),headersList=message.payload&&message.payload.headers||[];
    const header=name=>(headersList.find(x=>String(x.name).toLowerCase()===name.toLowerCase())||{}).value||"";
-   return{id:message.id,threadId:message.threadId,snippet:String(message.snippet||"").slice(0,240),subject:header("Subject").slice(0,180),from:header("From").slice(0,180),date:header("Date").slice(0,80),unread:(message.labelIds||[]).includes("UNREAD")};
+   return{id:message.id,threadId:message.threadId,subject:header("Subject").slice(0,180),from:header("From").slice(0,180),date:header("Date").slice(0,80),unread:(message.labelIds||[]).includes("UNREAD")};
   }));
   r.set("Cache-Control","no-store");r.json({messages:messages.filter(Boolean)});
  }catch(error){r.status(error.name==="TimeoutError"?504:502).json({error:error.name==="TimeoutError"?"Gmail request timed out":"Unable to read Gmail"})}
