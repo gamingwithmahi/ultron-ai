@@ -305,7 +305,7 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  if(!validation.ok)return r.status(400).json({error:validation.error});
  const pending=store.approvals.filter(item=>item.status==="pending"&&!approvalPolicy.isExpired(item)).length;
  if(pending>=50)return r.status(429).json({error:"Approval queue limit reached. Review pending requests first."});
- const created=approvalPolicy.createApprovalRecord(validation.value);
+ const created=approvalPolicy.createApprovalRecord(validation.value,new Date(),store.admin&&store.admin.username);
  if(!created.ok)return r.status(400).json({error:created.error});
  const item=created.value;
  store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
@@ -317,7 +317,8 @@ app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
  if(!["approved","rejected"].includes(decision))return r.status(400).json({error:"Decision must be approved or rejected"});
  const item=store.approvals.find(x=>x.id===q.params.id);
  if(!item)return r.status(404).json({error:"Request not found"});
- const reviewed=approvalPolicy.reviewApproval(item,decision,new Date(),"operator");
+ const operatorId=store.admin&&store.admin.username||"operator";
+ const reviewed=approvalPolicy.reviewApproval(item,decision,new Date(),operatorId,operatorId);
  if(!reviewed.ok){
   if(item.status==="expired"){audit("approval.expired","Approval expired: "+item.title);await persist()}
   return r.status(reviewed.conflict?409:400).json({error:reviewed.error});
