@@ -108,3 +108,46 @@ test("approval creation commits its audit record in the same transaction",async(
  assert.ok(statements.findIndex(x=>x.includes("INSERT INTO ultron_approvals"))<statements.findIndex(x=>x.includes("INSERT INTO ultron_audit")));
  assert.equal(statements.at(-1),"COMMIT");
 });
+
+
+test("scheduled expiry updates the authoritative row and appends audit in one transaction",async()=>{
+ const now=new Date("2026-11-30T12:00:00.000Z");
+ const item=policy.createApprovalRecord({title:"Expired request",details:"This request must expire before any action.",actionType:"send_message",risk:"low"},new Date(now.getTime()-8*24*60*60*1000),"operator","session-alpha").value;
+ const statements=[];
+ const client={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes("SELECT id,payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{id:item.id,payload:structuredClone(item),revision:5}]};
+  if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:6}]};
+  if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const result=await repository.expirePending({connect:async()=>client},now);
+ assert.equal(result.length,1);
+ assert.equal(result[0].item.status,"expired");
+ assert.equal(result[0].revision,6);
+ assert.equal(result[0].auditEvent.event,"approval.expired");
+ assert.ok(result[0].auditEvent.hash);
+ assert.ok(statements.findIndex(x=>x.sql.includes("UPDATE ultron_approvals"))<statements.findIndex(x=>x.sql.includes("INSERT INTO ultron_audit")));
+ assert.equal(statements.at(-1).sql,"COMMIT");
+});
+
+test("review-time expiry is revision checked and audited atomically",async()=>{
+ const now=new Date("2026-11-30T12:00:00.000Z");
+ const item=policy.createApprovalRecord({title:"Review expired request",details:"Expiry must be recorded without approving anything.",actionType:"send_message",risk:"low"},new Date(now.getTime()-8*24*60*60*1000),"operator","session-alpha").value;
+ const statements=[];
+ const client={query:async(sql)=>{
+  statements.push(sql);
+  if(sql.includes("SELECT payload,revision"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:2}]};
+  if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:3}]};
+  if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const result=await repository.reviewApproval({connect:async()=>client},{id:item.id,decision:"approved",operatorId:"operator",sessionId:"session-alpha",now});
+ assert.equal(result.ok,false);
+ assert.equal(result.status,409);
+ assert.equal(result.value.status,"expired");
+ assert.equal(result.auditEvent.event,"approval.expired");
+ assert.equal(result.value.executionEnabled,false);
+ assert.ok(statements.findIndex(x=>x.includes("UPDATE ultron_approvals"))<statements.findIndex(x=>x.includes("INSERT INTO ultron_audit")));
+ assert.equal(statements.at(-1),"COMMIT");
+});

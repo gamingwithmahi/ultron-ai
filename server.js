@@ -303,7 +303,13 @@ app.get("/api/approvals",auth,async(q,r)=>{
  let visible;
  if(pool){
   const expired=await approvalRepository.expirePending(pool);
-  for(const item of expired){audit("approval.expired","Approval expired: "+item.title);notify("approval","Approval request expired",item.title)}
+  for(const record of expired){
+   const item=record.item;
+   const cacheIndex=store.approvals.findIndex(entry=>entry.id===item.id);
+   if(cacheIndex>=0)store.approvals[cacheIndex]=item;
+   if(record.auditEvent){store.audit.unshift(record.auditEvent);store.audit=store.audit.slice(0,300)}
+   notify("approval","Approval request expired",item.title);
+  }
   if(expired.length)await persist();
   visible=await approvalRepository.listForSession(pool,operatorId,sessionHash);
  }else{
@@ -360,7 +366,12 @@ app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
  if(pool){
   const reviewed=await approvalRepository.reviewApproval(pool,{id:q.params.id,decision,operatorId,sessionId:q.sessionId});
   if(!reviewed.ok){
-   if(reviewed.value&&reviewed.value.status==="expired"){audit("approval.expired","Approval expired: "+reviewed.value.title);await persist()}
+   if(reviewed.value&&reviewed.value.status==="expired"){
+    const cacheIndex=store.approvals.findIndex(entry=>entry.id===reviewed.value.id);
+    if(cacheIndex>=0)store.approvals[cacheIndex]=reviewed.value;
+    if(reviewed.auditEvent){store.audit.unshift(reviewed.auditEvent);store.audit=store.audit.slice(0,300)}
+    await persist();
+   }
    return r.status(reviewed.status||409).json({error:reviewed.error});
   }
   const item=reviewed.value;
