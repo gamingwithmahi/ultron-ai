@@ -380,3 +380,36 @@ test("runtime Google provider reads are wired through the centralized capability
   assert.ok(entrypoint.includes('"gmail.read_metadata"'));
   assert.ok(entrypoint.includes('"calendar.read_events"'));
 });
+
+
+test("system health telemetry is bounded and does not expose raw memory or host details", () => {
+  const health = require("../lib/system-health");
+  const cpu = health.calculateProcessCpuPercent({ user: 500000, system: 100000 }, 1000000, 2);
+  assert.equal(cpu, 30);
+  assert.equal(health.calculateProcessCpuPercent({ user: 1, system: 1 }, 0, 0), 0);
+  const snapshot = health.buildHealthSnapshot({
+    processMemory: { rss: 104857600, heapUsed: 20971520, heapTotal: 41943040 },
+    systemTotalMemory: 1000, systemFreeMemory: 250, cpuPercent: 120, uptimeSeconds: 12,
+    database: { status: "connected", latencyMs: 2.345, durable: true }, nodeVersion: "v22.0.0"
+  });
+  assert.equal(snapshot.process.cpuPercent, 100);
+  assert.equal(snapshot.memory.rssMb, 100);
+  assert.equal(snapshot.memory.heapUsedPercent, 50);
+  assert.equal(snapshot.memory.systemUsedPercent, 75);
+  assert.equal(snapshot.database.latencyMs, 2.35);
+  assert.equal(Object.hasOwn(snapshot, "env"), false);
+  assert.equal(Object.hasOwn(snapshot, "pid"), false);
+});
+
+test("security event feed classifies events and excludes unrelated audit records", () => {
+  const security = require("../lib/security-events");
+  const result = security.summarizeSecurityEvents([
+    { id: "1", event: "auth.failed", detail: "Rejected sign-in", at: "2026-11-30T10:00:00Z" },
+    { id: "2", event: "auth.password_change_failed", detail: "Rejected password change", at: "2026-11-30T10:01:00Z" },
+    { id: "3", event: "task.created", detail: "Not a security event", at: "2026-11-30T10:02:00Z" }
+  ], [{ type: "security", readAt: null }, { type: "task", readAt: null }]);
+  assert.equal(result.events.length, 2);
+  assert.equal(result.summary.medium, 1);
+  assert.equal(result.summary.high, 1);
+  assert.equal(result.summary.unreadAlerts, 1);
+});
