@@ -145,3 +145,12 @@ test("Executive Brain agent registry respects the same Google privacy opt-in", (
   const route = server.slice(start, end < 0 ? undefined : end);
   assert.match(route, /googleWorkspaceReadAccessEnabled:privacy\.googleWorkspaceReadAccessEnabled/);
 });
+
+
+test("Gmail integration enforces metadata-only OAuth and does not expose message snippets", () => {
+  const fs = require("node:fs");
+  const server = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  assert.match(server, /token\.scopes\.includes\(googleOAuth\.SCOPES\.gmail\[0\]\)/);
+  assert.match(server, /token\.scopes\.includes\("https:\/\/www\.googleapis\.com\/auth\/gmail\.readonly"\)/);
+  assert.doesNotMatch(server, /snippet:String\(message\.snippet/);
+});
