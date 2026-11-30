@@ -51,7 +51,17 @@ $("export-backup").addEventListener("click",async()=>{
 
 async function loadDiagnostics(){
  try{
-  const data=await api("/api/system/diagnostics");
+  const [data,health,alerts]=await Promise.all([api("/api/system/diagnostics"),api("/api/system/health"),api("/api/security/events")]);
+  $("system-health-metrics").innerHTML=[
+   ["PROCESS CPU",health.process.cpuPercent.toFixed(1)+"%"],
+   ["MEMORY RSS",health.memory.rssMb.toFixed(1)+" MB"],
+   ["HEAP USED",health.memory.heapUsedMb.toFixed(1)+" / "+health.memory.heapTotalMb.toFixed(1)+" MB"],
+   ["HOST MEMORY",health.memory.systemUsedPercent.toFixed(1)+"% USED"],
+   ["PROCESS UPTIME",formatUptime(health.uptimeSeconds)],
+   ["DATABASE",health.database.status.toUpperCase()+(health.database.latencyMs===null?"":" · "+health.database.latencyMs.toFixed(1)+" ms")]
+  ].map(([label,value])=>'<article class="system-health-card"><small>'+escapeHtml(label)+'</small><b>'+escapeHtml(value)+'</b></article>').join("");
+  const events=alerts.events||[];
+  $("security-alert-feed").innerHTML=events.length?events.slice(0,8).map(item=>'<article class="security-alert-row '+escapeHtml(item.severity)+'"><span class="security-alert-indicator"></span><div><b>'+escapeHtml(item.title)+'</b><p>'+escapeHtml(item.detail)+'</p><small>'+escapeHtml(item.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+' · '+prettyTime(item.at)+'</small></div><span class="security-alert-severity">'+escapeHtml(item.severity.toUpperCase())+'</span></article>').join(""):'<div class="empty-state">No recent security events. Authentication alerts will appear here.</div>';
   $("diagnostics-list").innerHTML=data.checks.map(item=>{
    const good=["connected","configured"].includes(item.status),warn=["not_configured","local_json","not_connected","disabled"].includes(item.status);
    const state=good?"good":warn?"warn":"bad";
@@ -64,7 +74,7 @@ async function loadDiagnostics(){
    $("diagnostics-list").prepend(panel);
    if(data.readiness.recommendations.length){const list=document.createElement("div");list.className="diagnostic-recommendations";const title=document.createElement("b");title.textContent="RECOMMENDED FIXES";list.appendChild(title);for(const item of data.readiness.recommendations){const p=document.createElement("p");p.textContent=item.priority.toUpperCase()+": "+item.message;list.appendChild(p)}$("diagnostics-list").appendChild(list)}
   }
- }catch(error){$("diagnostics-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
+ }catch(error){$("system-health-metrics").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';$("security-alert-feed").innerHTML='<div class="empty-state">Security event feed unavailable.</div>';$("diagnostics-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 const PRIVACY_SETTING_KEYS=["memoryStorageEnabled","assistantMemoryContextEnabled","taskAndApprovalContextEnabled","conversationHistoryContextEnabled","googleWorkspaceReadAccessEnabled","voiceFeaturesEnabled","dataExportEnabled"];
 async function loadPrivacySettings(){
@@ -113,7 +123,7 @@ async function loadAudit(){
   $("audit-list").innerHTML=data.events.length?data.events.map(event=>'<article class="audit-row"><span class="audit-marker"></span><div><b>'+escapeHtml(event.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+'</b><p>'+escapeHtml(event.detail)+'</p><small>'+prettyTime(event.at)+'</small></div></article>').join(""):'<div class="empty-state">No audit events recorded yet.</div>';
  }catch(error){$("audit-integrity").textContent="INTEGRITY CHECK UNAVAILABLE · "+error.message;$("audit-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
-$("diagnostics-refresh").addEventListener("click",()=>{loadDiagnostics();toast("DIAGNOSTICS REFRESHED")});
+$("diagnostics-refresh").addEventListener("click",()=>{loadDiagnostics();toast("SYSTEM HEALTH & SECURITY EVENTS REFRESHED")});
 $("audit-refresh").addEventListener("click",()=>{loadAudit();toast("AUDIT TRAIL REFRESHED")});
 async function loadApprovals(){try{const data=await api("/api/approvals");const items=data.approvals||[];$("approval-count").textContent=items.length+" REQUESTS";$("approval-list").innerHTML=items.length?items.map(a=>'<article class="approval-item"><div class="approval-item-top"><b>'+escapeHtml(a.title)+'</b><span class="approval-status '+a.status+'">'+escapeHtml(a.status.toUpperCase())+'</span></div><p>'+escapeHtml(a.details||"No additional details")+'</p><div class="approval-meta"><span>'+escapeHtml(a.actionType.replaceAll("_"," ").toUpperCase())+'</span><span class="risk-'+escapeHtml(a.risk)+'">'+escapeHtml(a.risk.toUpperCase())+' RISK</span><span>'+prettyTime(a.createdAt)+'</span></div><div class="approval-execution-note">EXECUTION: '+escapeHtml(a.executionStatus||"not_executed").replaceAll("_"," ").toUpperCase()+' · REVIEW RECORD ONLY</div>'+(a.requestDigest?'<small class="approval-digest">REQUEST FINGERPRINT · '+escapeHtml(a.requestDigest.slice(0,16).toUpperCase())+'…</small>':'')+(a.status==="pending"?'<div class="approval-actions"><button data-review="approved" data-risk="'+escapeHtml(a.risk)+'" data-id="'+escapeHtml(a.id)+'">APPROVE RECORD</button><button data-review="rejected" data-risk="'+escapeHtml(a.risk)+'" data-id="'+escapeHtml(a.id)+'">REJECT</button></div>':'')+'</article>').join(""):'<div class="empty-state">No approval requests yet. Create one to populate the queue.</div>'}catch(e){$("approval-list").innerHTML='<div class="empty-state">'+escapeHtml(e.message)+'</div>'}}
 $("approval-form").addEventListener("submit",async e=>{e.preventDefault();const form=new FormData(e.currentTarget);const payload=Object.fromEntries(form.entries());try{await api("/api/approvals",{method:"POST",body:JSON.stringify(payload)});e.currentTarget.reset();await loadApprovals();loadDashboard();toast("APPROVAL REQUEST CREATED")}catch(err){toast(err.message)}});
