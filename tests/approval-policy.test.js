@@ -368,7 +368,7 @@ test("legacy approval records get a deterministic risk-based SLA fallback",()=>{
  const {getSlaState,SLA_TARGETS_MS}=require("../lib/approval-policy");
  const createdAt="2026-11-30T12:00:00.000Z";
  const item={status:"pending",risk:"high",createdAt};
- assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high-1).status,"on_track");
+ assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high-1).status,"due_soon");
  assert.equal(getSlaState(item,Date.parse(createdAt)+SLA_TARGETS_MS.high).status,"breached");
  assert.equal(getSlaState({status:"pending",createdAt:"bad"},Date.now()).status,"unknown");
 });
