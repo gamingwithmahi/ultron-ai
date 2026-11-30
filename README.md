@@ -29,6 +29,8 @@ ULTRON is an operator-controlled assistant foundation, not an unrestricted auton
 ## Capability policy and safety boundary
 - The authenticated `GET /api/security/capabilities` endpoint exposes the live, read-only capability matrix with `Cache-Control: no-store`.
 - Capability evaluation is deny-by-default. Unknown capability identifiers are denied.
+- Runtime provider reads pass through a shared server-side authorization guard before a Google API request is made. A denied or unknown capability stops before provider access; approval metadata cannot override policy.
+- The guard is an authorization boundary, not an external-action executor. It does not grant Gmail write, WhatsApp send, money transfer, or real-trading functionality.
 - Gmail metadata and Calendar event reads remain disabled until the operator explicitly enables Google Workspace read access in Privacy Controls; a connected provider is still required.
 - Gmail sending/modification, WhatsApp sending, money transfers, real-money trading, Calendar writes, YouTube publishing, and permanent external file deletion are hard-denied in the policy.
 - An approval record is a review record only. Approval does not grant a capability, create an executor, or enable external execution.
