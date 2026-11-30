@@ -215,6 +215,39 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   }
   assert.equal(capabilityMatrix.capabilities.find(item => item.id === "gmail.read_metadata").allowed, false);
 
+  const privateSystemHealth = await request(baseUrl, "/api/system/health");
+  assert.equal(privateSystemHealth.status, 401);
+  const systemHealthResponse = await request(baseUrl, "/api/system/health", { cookies: authenticatedCookies });
+  assert.equal(systemHealthResponse.status, 200);
+  assert.equal(systemHealthResponse.headers.get("cache-control"), "no-store");
+  const systemHealth = await systemHealthResponse.json();
+  assert.ok(systemHealth.uptimeSeconds >= 0);
+  assert.ok(systemHealth.process.cpuPercent >= 0 && systemHealth.process.cpuPercent <= 100);
+  assert.ok(systemHealth.memory.rssMb >= 0);
+  assert.equal(systemHealth.database.status, "local_json");
+  assert.equal(Object.hasOwn(systemHealth, "env"), false);
+
+  const failedLogin = await request(baseUrl, "/api/auth/login", {
+    method: "POST",
+    cookies: authenticatedCookies,
+    csrf: newCsrf,
+    body: { username: "operator", password: "Wrong-Password-Not-Valid-123!" }
+  });
+  assert.equal(failedLogin.status, 401);
+  const privateSecurityEvents = await request(baseUrl, "/api/security/events");
+  assert.equal(privateSecurityEvents.status, 401);
+  const securityEventsResponse = await request(baseUrl, "/api/security/events", { cookies: authenticatedCookies });
+  assert.equal(securityEventsResponse.status, 200);
+  assert.equal(securityEventsResponse.headers.get("cache-control"), "no-store");
+  const securityEventData = await securityEventsResponse.json();
+  assert.ok(securityEventData.events.some(item => item.event === "auth.failed"));
+  assert.ok(securityEventData.summary.medium >= 1);
+  const notificationResponse = await request(baseUrl, "/api/notifications", { cookies: authenticatedCookies });
+  const notificationData = await notificationResponse.json();
+  assert.ok(notificationData.notifications.some(item => item.type === "security"));
+  const alert = notificationData.notifications.find(item => item.type === "security");
+  assert.doesNotMatch(alert.message, /operator|Wrong-Password|127\\.0\\.0\\.1/i);
+
   const overview = await request(baseUrl, "/api/overview", { cookies: authenticatedCookies });
   assert.equal(overview.status, 200);
   assert.equal(overview.headers.get("cache-control"), "no-store");
