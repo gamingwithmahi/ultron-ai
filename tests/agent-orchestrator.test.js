@@ -25,7 +25,11 @@ test("Google agents become connected only when their service is explicitly prese
   assert.equal(disconnected.agents.find(agent => agent.id === "gmail").status, "connect_required");
   assert.equal(disconnected.agents.find(agent => agent.id === "calendar").status, "connect_required");
 
-  const connected = buildAgentRegistry({ connectedServices: ["gmail", "calendar"] });
+  const hiddenByPrivacy = buildAgentRegistry({ connectedServices: ["gmail", "calendar"] });
+  assert.equal(hiddenByPrivacy.agents.find(agent => agent.id === "gmail").status, "connect_required");
+  assert.equal(hiddenByPrivacy.agents.find(agent => agent.id === "calendar").status, "connect_required");
+
+  const connected = buildAgentRegistry({ connectedServices: ["gmail", "calendar"], googleWorkspaceReadAccessEnabled: true });
   assert.equal(connected.agents.find(agent => agent.id === "gmail").status, "connected");
   assert.equal(connected.agents.find(agent => agent.id === "calendar").status, "connected");
   assert.equal(connected.summary.connected, 2);
