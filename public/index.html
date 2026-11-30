@@ -29,6 +29,7 @@
         <a class="nav-link active" href="#overview"><span>⌘</span> Overview</a>
         <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
         <a class="nav-link" href="#activity"><span>⌁</span> Activity Log</a>
+        <a class="nav-link approval-nav-link" href="#approvals" data-open-approvals><span>✓</span> Approval Center <i id="approval-nav-count">0</i></a>
         <a class="nav-link" href="#audit-log"><span>▤</span> Audit Trail</a>
         <a class="nav-link" href="#systems"><span>▦</span> System Monitor</a>
       </nav>
@@ -254,8 +255,9 @@
           <small class="workspace-note">Most recent recorded events. This log is not tamper-proof against a database administrator.</small>
         </article>
       </section>
-      <section class="panel approval-center" id="approvals">
-        <div class="panel-head"><div><span class="eyebrow">HUMAN-IN-THE-LOOP CONTROL</span><h2>Approval <span>Center</span></h2></div><span class="live-tag"><i></i> OPERATOR CONTROL</span></div><div id="approval-policy-banner" class="approval-policy-banner">Approval requests expire after 7 days. Approving a record does not execute an external action.</div>
+      <div class="approval-backdrop" id="approval-backdrop" hidden></div>
+      <section class="panel approval-center" id="approvals" aria-label="Approval Control Workspace" aria-modal="true" role="dialog" tabindex="-1" hidden>
+        <div class="approval-drawer-head"><div class="panel-head"><div><span class="eyebrow">HUMAN-IN-THE-LOOP CONTROL</span><h2>Approval <span>Center</span></h2><p class="approval-subtitle">One workspace for reviewing every sensitive external action.</p></div><div class="approval-drawer-tools"><span class="live-tag"><i></i> OPERATOR CONTROL</span><button class="icon-button approval-close" id="approval-close" type="button" aria-label="Close Approval Center">×</button></div></div></div><div id="approval-policy-banner" class="approval-policy-banner"><b>EXECUTION SAFETY ACTIVE</b> · Approval records never execute actions. Money Transfer and Real Trading remain permanently blocked.</div><div class="approval-overview" aria-label="Approval request totals"><article><small>PENDING</small><b id="approval-pending-total">0</b></article><article><small>APPROVED</small><b id="approval-approved-total">0</b></article><article><small>REJECTED</small><b id="approval-rejected-total">0</b></article><article><small>EXPIRED</small><b id="approval-expired-total">0</b></article></div><div class="approval-toolbar"><div class="approval-tabs" role="tablist" aria-label="Filter approval requests"><button type="button" class="active" data-approval-filter="pending" role="tab" aria-selected="true">Pending</button><button type="button" data-approval-filter="approved" role="tab" aria-selected="false">Approved</button><button type="button" data-approval-filter="rejected" role="tab" aria-selected="false">Rejected</button><button type="button" data-approval-filter="expired" role="tab" aria-selected="false">Expired</button><button type="button" data-approval-filter="all" role="tab" aria-selected="false">All</button></div><button class="secondary-button compact-button" id="approval-refresh" type="button">↻ REFRESH QUEUE</button></div>
         <div class="approval-layout">
           <form id="approval-form" class="approval-form">
             <label>REQUEST TITLE<input name="title" minlength="3" maxlength="100" placeholder="e.g. Send weekly project update" required></label>
