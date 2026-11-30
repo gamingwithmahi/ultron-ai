@@ -11,6 +11,7 @@ const googleOAuth=require("./lib/google-oauth");
 const {buildIntelligenceSnapshot}=require("./lib/intelligence");
 const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
+const approvalRepository=require("./lib/approval-repository");
 const capabilityPolicy=require("./lib/capability-policy");
 const capabilityGuard=require("./lib/capability-guard");
 const systemHealth=require("./lib/system-health");
@@ -46,7 +47,7 @@ const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
-async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
+async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=await approvalRepository.listForSession(pool,store.admin&&store.admin.username||"operator","");await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
 function audit(event,detail){const head=store.audit[0];const previousHash=head&&head.version===1&&head.hash?head.hash:null;store.audit.unshift(auditLog.createAuditEvent({id:crypto.randomUUID(),event,detail,at:new Date().toISOString()},previousHash));store.audit=store.audit.slice(0,300)}
 function notify(type,title,message){const item={id:crypto.randomUUID(),type:String(type).slice(0,32),title:String(title).slice(0,100),message:String(message||"").slice(0,240),createdAt:new Date().toISOString(),readAt:null};store.notifications.unshift(item);store.notifications=store.notifications.slice(0,150);return item}
 function securityAlert(title,message,minimumIntervalMs=60000){const now=Date.now();if(now-lastSecurityAlertAt<minimumIntervalMs)return null;lastSecurityAlertAt=now;return notify("security",title,message)}
@@ -296,20 +297,36 @@ app.patch("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const item=store.
 app.delete("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const before=store.notifications.length;store.notifications=store.notifications.filter(x=>x.id!==q.params.id);if(before===store.notifications.length)return r.status(404).json({error:"Notification not found"});await persist();r.json({ok:true})});
 app.post("/api/notifications/read-all",auth,checkCsrf,async(_q,r)=>{const at=new Date().toISOString();for(const item of store.notifications)if(!item.readAt)item.readAt=at;await persist();r.json({ok:true})});
 
-app.get("/api/approvals",auth,async(_q,r)=>{
- const expired=approvalPolicy.expirePendingApprovals(store.approvals);
- if(expired.length){for(const item of expired){audit("approval.expired","Approval expired: "+item.title);notify("approval","Approval request expired",item.title)}await persist()}
- const operatorId=store.admin&&store.admin.username||"operator";const visible=store.approvals.filter(item=>approvalPolicy.canAccessApproval(item,operatorId,_q.sessionId));r.set("Cache-Control","no-store");r.json({approvals:visible});
+app.get("/api/approvals",auth,async(q,r)=>{
+ const operatorId=store.admin&&store.admin.username||"operator";
+ const sessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ let visible;
+ if(pool){
+  const expired=await approvalRepository.expirePending(pool);
+  for(const item of expired){audit("approval.expired","Approval expired: "+item.title);notify("approval","Approval request expired",item.title)}
+  if(expired.length)await persist();
+  visible=await approvalRepository.listForSession(pool,operatorId,sessionHash);
+ }else{
+  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
+  if(expired.length){for(const item of expired){audit("approval.expired","Approval expired: "+item.title);notify("approval","Approval request expired",item.title)}await persist()}
+  visible=store.approvals.filter(item=>approvalPolicy.canAccessApproval(item,operatorId,q.sessionId));
+ }
+ r.set("Cache-Control","no-store");r.json({approvals:visible});
 });
 app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  const validation=approvalPolicy.validateApprovalRequest(q.body||{});
  if(!validation.ok)return r.status(400).json({error:validation.error});
- const pending=store.approvals.filter(item=>item.status==="pending"&&!approvalPolicy.isExpired(item)).length;
- if(pending>=50)return r.status(429).json({error:"Approval queue limit reached. Review pending requests first."});
  const created=approvalPolicy.createApprovalRecord(validation.value,new Date(),store.admin&&store.admin.username,q.sessionId);
  if(!created.ok)return r.status(400).json({error:created.error});
  const item=created.value;
- store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
+ if(pool){
+  const saved=await approvalRepository.createApproval(pool,item);
+  if(!saved.ok)return r.status(saved.status||409).json({error:saved.error});
+ }else{
+  const pending=store.approvals.filter(x=>x.status==="pending"&&!approvalPolicy.isExpired(x)).length;
+  if(pending>=50)return r.status(429).json({error:"Approval queue limit reached. Review pending requests first."});
+  store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
+ }
  audit("approval.created","Approval requested: "+item.title+" ["+item.actionType+"/"+item.risk+"]");
  notify("approval","Approval awaiting review",item.title);await persist();r.status(201).json({approval:item});
 });
@@ -331,9 +348,21 @@ app.patch("/api/approval-events/:id/acknowledge",auth,checkCsrf,async(q,r)=>{
 app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
  const{decision}=q.body||{};
  if(!["approved","rejected"].includes(decision))return r.status(400).json({error:"Decision must be approved or rejected"});
+ const operatorId=store.admin&&store.admin.username||"operator";
+ if(pool){
+  const reviewed=await approvalRepository.reviewApproval(pool,{id:q.params.id,decision,operatorId,sessionId:q.sessionId});
+  if(!reviewed.ok){
+   if(reviewed.value&&reviewed.value.status==="expired"){audit("approval.expired","Approval expired: "+reviewed.value.title);await persist()}
+   return r.status(reviewed.status||409).json({error:reviewed.error});
+  }
+  const item=reviewed.value;
+  audit("approval."+decision,item.title+" was "+decision+"; external execution remains disabled");
+  notify("approval","Approval "+decision,item.title);await persist();
+  r.json({approval:item,revision:reviewed.revision,executionEnabled:false,executionStatus:"not_executed"});
+  return;
+ }
  const item=store.approvals.find(x=>x.id===q.params.id);
  if(!item)return r.status(404).json({error:"Request not found"});
- const operatorId=store.admin&&store.admin.username||"operator";
  const reviewed=approvalPolicy.reviewApproval(item,decision,new Date(),operatorId,operatorId,q.sessionId);
  if(!reviewed.ok){
   if(item.status==="expired"){audit("approval.expired","Approval expired: "+item.title);await persist()}
