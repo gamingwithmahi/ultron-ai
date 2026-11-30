@@ -518,7 +518,8 @@ app.get("/api/security/center",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired)audit("approval.expired","Approval expired: "+item.title);await persist()}
  const approvalQueue={pending:store.approvals.filter(x=>x.status==="pending").length,approved:store.approvals.filter(x=>x.status==="approved").length,rejected:store.approvals.filter(x=>x.status==="rejected").length,expired:store.approvals.filter(x=>x.status==="expired").length};
- const recentSecurityEvents=store.audit.filter(x=>/auth|approval|session|security|oauth/i.test(x.event)).slice(0,12);
+ const auditEvents=pool?await auditRepository.list(pool,300):store.audit;
+ const recentSecurityEvents=auditEvents.filter(x=>/auth|approval|session|security|oauth/i.test(x.event)).slice(0,12);
  r.set("Cache-Control","no-store");r.json({generatedAt:new Date().toISOString(),posture:"operator_controlled",externalExecution:"disabled",approvalTtlHours:approvalPolicy.DEFAULT_TTL_MS/3600000,approvalQueue,limits:{maxPendingApprovals:50,maxStoredApprovals:200,sessionHours:SESSION_TTL/3600000},controls:{csrf:"enabled",httpOnlySession:"enabled",sameSite:"strict",passwordHash:"scrypt",externalWrites:"disabled",trading:"simulation_only"},recentSecurityEvents});
 });
 app.get("/api/system/health",auth,async(_q,r)=>{
@@ -531,9 +532,10 @@ app.get("/api/system/health",auth,async(_q,r)=>{
  const snapshot=systemHealth.buildHealthSnapshot({processMemory:process.memoryUsage(),systemTotalMemory:require("node:os").totalmem(),systemFreeMemory:require("node:os").freemem(),cpuPercent,uptimeSeconds:Number(process.hrtime.bigint()-processStartedAt)/1e9,database,nodeVersion:process.version,now:new Date().toISOString()});
  r.set("Cache-Control","no-store");r.status(database.status==="unavailable"?503:200).json(snapshot);
 });
-app.get("/api/security/events",auth,(_q,r)=>{
- const summary=securityEvents.summarizeSecurityEvents(store.audit,store.notifications);
- r.set("Cache-Control","no-store");r.json(summary);
+app.get("/api/security/events",auth,async(_q,r)=>{
+ const events=pool?await auditRepository.list(pool,300):store.audit;
+ const summary=securityEvents.summarizeSecurityEvents(events,store.notifications);
+ r.set("Cache-Control","no-store");r.json({...summary,auditSource:pool?"postgresql_authoritative":"local_json"});
 });
 app.get("/api/system/diagnostics",auth,async(_q,r)=>{
  let database={status:"local_json",durable:false};
