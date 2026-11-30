@@ -11,6 +11,7 @@ const {buildIntelligenceSnapshot}=require("./lib/intelligence");
 const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
 const capabilityPolicy=require("./lib/capability-policy");
+const capabilityGuard=require("./lib/capability-guard");
 const agentOrchestrator=require("./lib/agent-orchestrator");
 const memorySearch=require("./lib/memory-search");
 const memoryRecords=require("./lib/memory-records");
@@ -73,7 +74,9 @@ async function fetchGoogleJson(url,accessToken){
  return data;
 }
 async function collectBriefingService(service){
- if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return{connected:false,items:[],disabled:true,error:"Google Workspace read access is disabled in Privacy Controls"};
+ const capabilityId=service==="gmail"?"gmail.read_metadata":service==="calendar"?"calendar.read_events":"";
+ const authorization=capabilityGuard.authorizeCapability(capabilityId,{privacySettings:privacyPolicy.normalizePrivacySettings(store.privacySettings)});
+ if(!authorization.allowed)return{connected:false,items:[],disabled:true,error:authorization.reason,capability:authorization.id};
  try{
   if(service==="gmail"){
    const accessToken=await googleAccessToken("gmail");
