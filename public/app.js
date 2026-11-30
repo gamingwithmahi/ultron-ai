@@ -88,13 +88,22 @@ $("privacy-settings-form").addEventListener("submit",async event=>{
 $("privacy-export").addEventListener("click",()=>{if(!privacySettings.dataExportEnabled){toast("ENABLE DATA EXPORT IN PRIVACY CONTROLS FIRST");return}window.location.assign("/api/export")});
 $("privacy-clear-chat").addEventListener("click",()=>{chatMessages=[];renderChat();toast("CURRENT CHAT CLEARED FROM THIS PAGE")});
 async function loadSecurityCenter(){
- const root=$("security-posture"),matrixRoot=$("security-capability-matrix");if(!root)return;
+ const root=$("security-posture"),matrixRoot=$("security-capability-matrix"),sessionsRoot=$("security-sessions");if(!root)return;
  try{
-  const [data,policyData]=await Promise.all([api("/api/security/center"),api("/api/security/capabilities")]),q=data.approvalQueue,c=data.controls,matrix=policyData.matrix;
+  const [data,policyData,sessionData]=await Promise.all([api("/api/security/center"),api("/api/security/capabilities"),api("/api/security/sessions")]),q=data.approvalQueue,c=data.controls,matrix=policyData.matrix,activeSessions=sessionData.sessions||[];
   root.innerHTML='<div class="security-live-grid"><div><b>'+q.pending+'</b><small>PENDING</small></div><div><b>'+q.approved+'</b><small>APPROVED</small></div><div><b>'+q.rejected+'</b><small>REJECTED</small></div><div><b>'+q.expired+'</b><small>EXPIRED</small></div></div><div class="security-live-lines"><p><span>Session protection</span><b>'+escapeHtml(c.passwordHash.toUpperCase())+'</b></p><p><span>CSRF protection</span><b>'+escapeHtml(c.csrf.toUpperCase())+'</b></p><p><span>External write executor</span><b>DISABLED</b></p><p><span>Trading mode</span><b>SIMULATION ONLY</b></p><p><span>Approval expiry</span><b>'+data.approvalTtlHours+' HOURS</b></p></div>';
   if(matrixRoot)matrixRoot.innerHTML='<div class="security-policy-summary"><span>POLICY '+escapeHtml(matrix.policyVersion)+'</span><span>DEFAULT: DENY</span><span>EXTERNAL EXECUTION: OFF</span></div>'+matrix.capabilities.map(item=>'<div class="security-capability-row"><div><b>'+escapeHtml(item.label)+'</b><small>'+escapeHtml(item.id)+' · '+escapeHtml(item.reason)+'</small></div><span class="security-capability-state '+(item.allowed?'allowed':'blocked')+'">'+(item.allowed?'AVAILABLE':'BLOCKED')+'</span></div>').join('');
- }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';if(matrixRoot)matrixRoot.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
+  if(sessionsRoot)sessionsRoot.innerHTML=activeSessions.length?activeSessions.map(item=>'<article class="security-session-row"><div class="security-session-info"><b>'+escapeHtml(item.deviceLabel)+'</b><small>'+escapeHtml(new Date(item.createdAt).toLocaleString())+' · Expires '+escapeHtml(new Date(item.expiresAt).toLocaleDateString())+'</small></div><span class="security-session-state '+(item.current?'current':'other')+'">'+(item.current?'THIS DEVICE':'OTHER SESSION')+'</span></article>').join(''):'<div class="empty-state">No active sessions found.</div>';
+  const revokeButton=$("revoke-other-sessions");if(revokeButton){revokeButton.hidden=activeSessions.filter(item=>!item.current).length===0;revokeButton.disabled=false}
+ }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';if(matrixRoot)matrixRoot.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';if(sessionsRoot)sessionsRoot.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
+const revokeSessionsButton=$("revoke-other-sessions");
+if(revokeSessionsButton)revokeSessionsButton.addEventListener("click",async()=>{
+ if(!window.confirm("Revoke every other active ULTRON login session? This device will remain signed in."))return;
+ revokeSessionsButton.disabled=true;
+ try{const result=await api("/api/security/sessions/revoke-others",{method:"POST",body:{}});toast("REVOKED "+result.revokedCount+" OTHER SESSION(S)");await loadSecurityCenter()}
+ catch(error){toast("SESSION REVOCATION FAILED · "+error.message);revokeSessionsButton.disabled=false}
+});
 async function loadAudit(){
  try{
   const [data,integrityData]=await Promise.all([api("/api/audit?limit=30"),api("/api/audit/integrity")]);
