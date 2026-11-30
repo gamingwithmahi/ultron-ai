@@ -30,6 +30,8 @@ test("private overview requires authentication and backup omits administrator cr
   assert.ok(!source.includes("admin:store.admin"), "backup must never include administrator credentials");
 });
 
+test("production diagnostics require current schema migrations and verified authoritative audit", () => { const fs=require("node:fs"); const server=fs.readFileSync(require.resolve("../server.js"),"utf8"); const readiness=fs.readFileSync(require.resolve("../lib/readiness.js"),"utf8"); assert.ok(server.includes("MIGRATIONS.length")); assert.ok(server.includes("FROM ultron_schema_migrations")); assert.ok(server.includes("auditRepository.verify(pool)")); assert.ok(server.includes("auditIntegrity")); assert.ok(readiness.includes("Database schema current")); assert.ok(readiness.includes("Authoritative audit integrity")); });
+
 test("operations dashboard exposes diagnostics and audit controls", () => {
   const fs = require("node:fs");
   const html = fs.readFileSync(require.resolve("../public/index.html"), "utf8");

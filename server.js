@@ -4,7 +4,7 @@ const {generateAssistantReply}=require("./lib/ai-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
 const {Pool}=require("pg");
-const {runMigrations,syncProjection}=require("./lib/db-migrations");
+const {runMigrations,syncProjection,MIGRATIONS}=require("./lib/db-migrations");
 const {createJobWorker}=require("./lib/job-worker");
 const {createApprovalSlaScheduler}=require("./lib/approval-sla-scheduler");
 const googleOAuth=require("./lib/google-oauth");
@@ -539,7 +539,27 @@ app.get("/api/security/events",auth,async(_q,r)=>{
 });
 app.get("/api/system/diagnostics",auth,async(_q,r)=>{
  let database={status:"local_json",durable:false};
- if(pool){try{await pool.query("SELECT 1");database={status:"connected",durable:true}}catch{database={status:"unavailable",durable:false}}}
+ let migration={status:"not_available",currentVersion:0,latestVersion:MIGRATIONS.length};
+ let auditIntegrity={status:"not_available",totalEvents:null};
+ if(pool){
+  try{
+   await pool.query("SELECT 1");
+   database={status:"connected",durable:true};
+   const migrationResult=await pool.query("SELECT COALESCE(MAX(version),0)::integer AS current_version FROM ultron_schema_migrations");
+   migration.currentVersion=Number(migrationResult.rows[0]?.current_version||0);
+   migration.status=migration.currentVersion>=migration.latestVersion?"current":"behind";
+   try{
+    const integrity=await auditRepository.verify(pool);
+    auditIntegrity={status:integrity.ok?"verified":"failed",totalEvents:integrity.totalEvents,checked:integrity.checked,failures:Array.isArray(integrity.failures)?integrity.failures.length:0,verifiedAt:integrity.verifiedAt};
+   }catch{
+    auditIntegrity={status:"unavailable",totalEvents:null};
+   }
+  }catch{
+   database={status:"unavailable",durable:false};
+   migration={...migration,status:"unavailable"};
+   auditIntegrity={status:"unavailable",totalEvents:null};
+  }
+ }
  const checks=[
   {id:"database",label:"Primary storage",status:database.status,detail:database.durable?"PostgreSQL connection verified":"Local JSON fallback is not durable on ephemeral hosting"},
   {id:"sessions",label:"Login sessions",status:pool?"postgres_persistent":"memory_only",detail:pool?"Session hashes and expiry are stored in PostgreSQL":"Sessions are process-local in development mode"},
@@ -547,9 +567,11 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
   {id:"gmail",label:"Gmail",status:googleOAuth.config()?"oauth_ready":"not_configured",detail:"Read-only Gmail OAuth; email sending is not enabled"},
   {id:"calendar",label:"Google Calendar",status:googleOAuth.config()?"oauth_ready":"not_configured",detail:"Read-only Calendar OAuth; event changes are not enabled"},
   {id:"worker",label:"Background job worker",status:pool?"active":"postgres_required",detail:pool?"PostgreSQL-backed worker processes allowlisted internal maintenance jobs":"Configure PostgreSQL to enable durable background jobs"},
-  {id:"execution",label:"External action execution",status:"disabled",detail:"Approval records do not execute external actions"}
+  {id:"execution",label:"External action execution",status:"disabled",detail:"Approval records do not execute external actions"},
+  {id:"migrations",label:"Database schema migrations",status:migration.status,detail:"Applied schema version "+migration.currentVersion+" of "+migration.latestVersion},
+  {id:"auditIntegrity",label:"Authoritative audit integrity",status:auditIntegrity.status,detail:auditIntegrity.totalEvents===null?"Full database audit verification is unavailable":auditIntegrity.totalEvents+" database audit event(s) checked; "+auditIntegrity.failures+" integrity failure(s)"}
  ];
- const secureMode=SECURE;const report=readiness.buildReadinessReport({checks,secureMode});r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode,readiness:report});
+ const secureMode=SECURE;const report=readiness.buildReadinessReport({checks,secureMode});r.set("Cache-Control","no-store");r.json({name:"ULTRON",checkedAt:new Date().toISOString(),checks,secureMode,migration,auditIntegrity,readiness:report});
 });
 app.get("/api/export",auth,async(_q,r)=>{
  if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).dataExportEnabled)return r.status(403).json({error:"Data export is disabled in Privacy Controls",code:"PRIVACY_EXPORT_DISABLED"});
