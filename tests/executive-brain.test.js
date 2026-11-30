@@ -108,3 +108,20 @@ test("Executive Brain API is authenticated and dashboard panels are connected", 
   assert.ok(client.includes('"/api/executive/brain"+suffix'));
   assert.ok(client.includes("data handoffs are proposals only") || html.includes("Agent handoffs are proposals only"));
 });
+
+
+test("risk classifier denies unknown capabilities even when action label looks read-only", () => {
+  const unknown = brain.assessRisk({ actionType: "read_only", capabilityId: "broker.place_order" });
+  assert.equal(unknown.requiresApproval, true);
+  assert.equal(unknown.risk, "high");
+  assert.equal(unknown.executionAllowed, false);
+
+  const safe = brain.assessRisk({ actionType: "read_only", capabilityId: "gmail.read_metadata" });
+  assert.equal(safe.requiresApproval, false);
+  assert.equal(safe.risk, "low");
+
+  const mismatched = brain.assessRisk({ actionType: "read_only", capabilityId: "money.transfer" });
+  assert.equal(mismatched.requiresApproval, true);
+  assert.equal(mismatched.risk, "critical");
+  assert.equal(mismatched.executionEnabled, false);
+});
