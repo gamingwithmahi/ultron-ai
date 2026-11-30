@@ -17,16 +17,32 @@ test("unknown capability is denied before an internal operation is invoked", asy
   assert.equal(invoked, false);
 });
 
-test("hard-denied external actions cannot be unlocked by approval or privacy flags", async () => {
-  for (const id of ["gmail.send", "gmail.modify", "whatsapp.send", "money.transfer", "trading.execute"]) {
+test("approval-required actions cannot execute from an approval flag alone", async () => {
+  for (const id of ["gmail.send", "gmail.modify", "whatsapp.send", "calendar.write", "youtube.publish", "files.delete_permanently"]) {
     let invoked = false;
     const result = await guard.runAuthorizedCapability(id, {
       approved: true,
       approvalStatus: "approved",
-      privacySettings: { googleWorkspaceReadAccessEnabled: true }
+      approvalId: "untrusted-client-value"
     }, async () => { invoked = true; });
     assert.equal(result.allowed, false, id);
     assert.equal(result.executed, false, id);
+    assert.equal(result.mode, "approval_required", id);
+    assert.equal(result.requiresApproval, true, id);
+    assert.equal(invoked, false, id);
+  }
+});
+
+test("money transfer and real trading remain hard blocked regardless of approval", async () => {
+  for (const id of ["money.transfer", "trading.execute", "trading.real_execute"]) {
+    let invoked = false;
+    const result = await guard.runAuthorizedCapability(id, {
+      approved: true,
+      approvalStatus: "approved"
+    }, async () => { invoked = true; });
+    assert.equal(result.allowed, false, id);
+    assert.equal(result.executed, false, id);
+    assert.equal(result.mode, "hard_deny", id);
     assert.equal(invoked, false, id);
   }
 });
