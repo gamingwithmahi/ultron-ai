@@ -51,7 +51,9 @@ test("production sessions are stored as SHA-256 hashes in PostgreSQL", () => {
   assert.ok(source.includes('crypto.createHash("sha256").update(id).digest("hex")'));
   assert.ok(source.includes("async function session(req)"));
   assert.ok(source.includes('DELETE FROM ultron_sessions WHERE session_hash=$1'));
-  assert.ok(source.includes("await newSession(r)"));
+  assert.ok(source.includes("await newSession(q,r)"));
+  assert.ok(source.includes("user_agent text NOT NULL DEFAULT"));
+  assert.ok(source.includes("DELETE FROM ultron_sessions WHERE session_hash<>$1"));
   assert.ok(source.includes('label:"Login sessions"'));
   assert.ok(source.includes("ULTRON v2.2 running on"));
 });
