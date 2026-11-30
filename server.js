@@ -6,6 +6,7 @@ const httpSafety=require("./lib/http-safety");
 const {Pool}=require("pg");
 const {runMigrations,syncProjection}=require("./lib/db-migrations");
 const {createJobWorker}=require("./lib/job-worker");
+const {createApprovalSlaScheduler}=require("./lib/approval-sla-scheduler");
 const googleOAuth=require("./lib/google-oauth");
 const {buildIntelligenceSnapshot}=require("./lib/intelligence");
 const {buildConfigurationReport}=require("./lib/configuration");
@@ -312,6 +313,19 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
  audit("approval.created","Approval requested: "+item.title+" ["+item.actionType+"/"+item.risk+"]");
  notify("approval","Approval awaiting review",item.title);await persist();r.status(201).json({approval:item});
 });
+app.get("/api/approval-events",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Durable SLA event history requires PostgreSQL.",code:"APPROVAL_EVENTS_REQUIRE_POSTGRES"});
+ const ownerHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const result=await pool.query("SELECT id,approval_id,event_type,title,risk,occurred_at,acknowledged_at FROM ultron_approval_events WHERE owner_session_hash=$1 OR owner_session_hash IS NULL ORDER BY occurred_at DESC LIMIT 50",[ownerHash]);
+ r.set("Cache-Control","no-store");r.json({events:result.rows,delivery:{mode:"in_app_only",externalNotifications:false}});
+});
+app.patch("/api/approval-events/:id/acknowledge",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Durable SLA event history requires PostgreSQL."});
+ const ownerHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const result=await pool.query("UPDATE ultron_approval_events SET acknowledged_at=COALESCE(acknowledged_at,NOW()) WHERE id=$1 AND (owner_session_hash=$2 OR owner_session_hash IS NULL) RETURNING id,acknowledged_at",[q.params.id,ownerHash]);
+ if(!result.rowCount)return r.status(404).json({error:"Approval event not found"});
+ r.json({event:result.rows[0]});
+});
 app.patch("/api/approvals/:id",auth,checkCsrf,async(q,r)=>{
  const{decision}=q.body||{};
  if(!["approved","rejected"].includes(decision))return r.status(400).json({error:"Decision must be approved or rejected"});
@@ -527,5 +541,6 @@ if(productionConfigErrors.length){console.error("ULTRON startup blocked: invalid
 load().then(async()=>{
 const seeded=await bootstrapAdmin({store,persist,audit,hashPassword,env:process.env});if(seeded)console.info("ULTRON initial administrator provisioned");
 const worker=pool?createJobWorker({pool,concurrency:2,pollMs:2000}):null;if(worker)worker.start();
+const approvalSlaScheduler=pool?createApprovalSlaScheduler({pool}):null;if(approvalSlaScheduler)approvalSlaScheduler.start();
 const server=app.listen(PORT,HOST,()=>console.info("ULTRON v2.2 running on "+HOST+":"+PORT+" | storage: "+(pool?"PostgreSQL":"local JSON")+" | worker: "+(worker?"active":"disabled")));
-const shutdown=createShutdownHandler({server,worker,pool});process.on("SIGTERM",()=>{void shutdown("SIGTERM")});process.on("SIGINT",()=>{void shutdown("SIGINT")})}).catch(e=>{console.error("ULTRON startup failed:",{errorName:String(e&&e.name||"Error"),errorCode:String(e&&e.code||"STARTUP_FAILURE")});process.exit(1)});
+const shutdown=createShutdownHandler({server,worker:approvalSlaScheduler?{stop:async()=>{await approvalSlaScheduler.stop();if(worker)await worker.stop()}}:worker,pool});process.on("SIGTERM",()=>{void shutdown("SIGTERM")});process.on("SIGINT",()=>{void shutdown("SIGINT")})}).catch(e=>{console.error("ULTRON startup failed:",{errorName:String(e&&e.name||"Error"),errorCode:String(e&&e.code||"STARTUP_FAILURE")});process.exit(1)});
