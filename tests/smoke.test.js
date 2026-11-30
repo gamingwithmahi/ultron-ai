@@ -182,7 +182,7 @@ test("v1.5 approval governance enforces validation, expiry, queue limits and no 
 
 test("v1.6 central brain exposes all twelve declared agents with explicit capability gates", () => {
   const orchestrator = require("../lib/agent-orchestrator");
-  const registry = orchestrator.buildAgentRegistry({ connectedServices: ["gmail"], openAiConfigured: true });
+  const registry = orchestrator.buildAgentRegistry({ connectedServices: ["gmail"], openAiConfigured: true, googleWorkspaceReadAccessEnabled: true });
   assert.equal(registry.version, "1.6.0");
   assert.equal(registry.agents.length, 12);
   assert.equal(registry.summary.total, 12);
