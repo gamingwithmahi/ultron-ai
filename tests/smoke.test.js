@@ -363,3 +363,20 @@ test("premium blue HUD is decorative, responsive, and respects reduced-motion pr
   assert.ok(css.includes("@media(max-width:600px){.hud-readout"));
   assert.ok(!html.includes("canvas"));
 });
+
+test("runtime Google provider reads are wired through the centralized capability guard", () => {
+  const fs = require("node:fs");
+  const server = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  assert.ok(server.includes('const capabilityGuard=require("./lib/capability-guard")'));
+  const start = server.indexOf("async function collectBriefingService(service)");
+  const end = server.indexOf('app.get("/api/briefing"', start);
+  assert.ok(start >= 0 && end > start, "Google read entrypoint must exist");
+  const entrypoint = server.slice(start, end);
+  const gate = entrypoint.indexOf("capabilityGuard.authorizeCapability");
+  const denial = entrypoint.indexOf("if(!authorization.allowed)");
+  const providerRead = entrypoint.indexOf('googleAccessToken("gmail")');
+  assert.ok(gate >= 0 && denial > gate, "authorization must be evaluated and denial handled");
+  assert.ok(providerRead > denial, "provider access must occur only after the authorization gate");
+  assert.ok(entrypoint.includes('"gmail.read_metadata"'));
+  assert.ok(entrypoint.includes('"calendar.read_events"'));
+});
