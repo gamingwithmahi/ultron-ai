@@ -174,3 +174,25 @@ button:disabled{cursor:not-allowed}
 #revoke-other-sessions{margin:8px 0 14px}
 #revoke-other-sessions[hidden]{display:none}
 @media(max-width:560px){.security-session-row{align-items:flex-start;flex-direction:column}.security-session-state{margin-top:2px}}
+
+
+/* Live system health telemetry and security event feed */
+.system-health-heading{display:flex;flex-direction:column;gap:4px;margin:16px 0 9px}
+.system-health-heading b{font-size:.7rem;letter-spacing:.1em;color:var(--cyan)}
+.system-health-heading small{font-size:.68rem;color:var(--muted)}
+.system-health-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.system-health-card{min-width:0;padding:12px;border:1px solid var(--border);border-radius:10px;background:rgba(10,24,43,.5);display:grid;gap:7px}
+.system-health-card small{font-size:.61rem;letter-spacing:.08em;color:var(--muted)}
+.system-health-card b{font-family:Orbitron,sans-serif;font-size:.82rem;overflow-wrap:anywhere;color:var(--text)}
+.security-alert-feed{display:grid;gap:0;border:1px solid var(--border);border-radius:11px;overflow:hidden;margin-bottom:16px}
+.security-alert-row{display:flex;align-items:flex-start;gap:10px;padding:11px;border-bottom:1px solid var(--border)}
+.security-alert-row:last-child{border-bottom:0}
+.security-alert-indicator{width:8px;height:8px;flex:none;border-radius:50%;margin-top:5px;background:var(--muted)}
+.security-alert-row.high .security-alert-indicator,.security-alert-row.critical .security-alert-indicator{background:var(--amber);box-shadow:0 0 9px rgba(235,170,75,.35)}
+.security-alert-row.medium .security-alert-indicator{background:var(--cyan)}
+.security-alert-row>div{min-width:0;flex:1}
+.security-alert-row b{font-size:.76rem}
+.security-alert-row p{font-size:.7rem;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
+.security-alert-row small{font-size:.61rem;color:var(--muted)}
+.security-alert-severity{font-size:.58rem;font-weight:800;letter-spacing:.08em;color:var(--muted);flex:none}
+@media(max-width:650px){.system-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.security-alert-row{gap:7px}.security-alert-severity{font-size:.52rem}}
