@@ -12,7 +12,7 @@ test("unknown capabilities are denied by default", () => {
 });
 
 test("high-risk external actions remain hard denied even when approval is present", () => {
-  for (const id of ["gmail.send", "gmail.modify", "whatsapp.send", "money.transfer", "trading.execute", "calendar.write", "youtube.publish", "files.delete_permanently"]) {
+  for (const id of ["gmail.send", "gmail.modify", "whatsapp.send", "money.transfer", "trading.execute", "trading.real_execute", "calendar.write", "youtube.publish", "files.delete_permanently", "files.delete_permanent"]) {
     const result = policy.evaluateCapability(id, { approved: true, privacySettings: { googleWorkspaceReadAccessEnabled: true } });
     assert.equal(result.allowed, false, id);
     assert.equal(result.executionEnabled, false, id);
