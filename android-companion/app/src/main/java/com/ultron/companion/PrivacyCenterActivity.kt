@@ -26,13 +26,13 @@ class PrivacyCenterActivity : Activity() {
         content.addView(label("ULTRON PRIVACY CENTER", 25f, 0xFF67E8F9.toInt()))
         content.addView(label("YOUR DATA. YOUR DEVICE. YOUR CONTROL.", 11f, 0xFF9AB8C9.toInt()))
         section(content, "VOICE & MICROPHONE",
-            "The microphone is requested only after you tap START LISTENING. Voice recognition is restricted to Android's on-device recognizer. ULTRON does not intentionally upload audio. Availability and offline language models depend on your Android speech provider.")
+            "Push-to-talk requests the microphone only after you tap START LISTENING. Optional wake phrase is a separate user-started foreground microphone service with a persistent notification; it uses Android's on-device recognizer where supported, stops listening after detecting the phrase and asks you to open ULTRON. It does not execute a command. ULTRON does not intentionally upload audio. Availability and offline language models depend on your Android speech provider.")
         section(content, "LOCAL TASKS",
             "Tasks and reminders are stored in the app's private local database. This build does not sync task data to a cloud account.")
         section(content, "CALLS",
             "Calls use Android Telecom and system permission controls. ULTRON does not record calls or silently answer them. Phone details remain within the local call interface in this phase.")
         section(content, "ACCESSIBILITY & SCREEN READING",
-            "Screen reading is disabled until you manually enable ULTRON in Android Accessibility settings and add an app to the local allowlist. Before reading, ULTRON checks that the accessibility event and active window package match. Banking, Bangladesh wallet apps (bKash, Nagad, Rocket, upay, SureCash, CellFin, OK Wallet and mCash), payment, OTP, password-manager and authenticator packages are excluded. Text Preview is OFF by default and requires a separate in-app confirmation. When enabled, only the latest bounded text from the currently allowlisted foreground app is held in process RAM for local viewing; it is not written to disk or uploaded and is cleared when disabled or the service stops. A timestamp and character count may be retained locally. No automatic clicking or typing is enabled.")
+            "Screen reading is disabled until you manually enable ULTRON in Android Accessibility settings, add an app to the local allowlist and separately enable Local Text Preview. Before reading, ULTRON checks that the accessibility event and active window package match. Banking, Bangladesh wallet apps (bKash, Nagad, Rocket, upay, SureCash, CellFin, OK Wallet and mCash), payment, OTP, password-manager and authenticator packages are excluded. Only the latest bounded text from the currently allowlisted foreground app is held in process RAM for local viewing; it is not written to disk or uploaded and is cleared when disabled or the service stops. A timestamp and character count may be retained locally. Screen Action Approval is a separate optional, one-time control: the user must approve an exact visible label for one allowlisted package; approval expires after 15 seconds and the click is attempted only when exactly one clickable target matches. Ambiguous matches fail closed. Sensitive action labels are blocked. ULTRON does not type, use coordinates, perform gestures or submit forms.")
         section(content, "OVERLAY",
             "The floating assistant bubble is optional and requires the Android Display over other apps permission. It only opens ULTRON and can be stopped from the app. It does not capture screen content.")
         section(content, "DEVICE HEALTH",
@@ -44,7 +44,7 @@ class PrivacyCenterActivity : Activity() {
         section(content, "LOCAL MEMORY",
             "Approved command history is OFF by default. If you enable it in Local Memory, ULTRON stores only the command category and timestamp after you approve a supported action. Raw speech transcripts and audio are not stored. You can disable saving or clear the history at any time.")
         section(content, "NETWORK & THIRD-PARTY SERVICES",
-            "The Android companion currently has no Internet permission and does not connect to a ULTRON cloud service. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
+            "The Android companion currently has no Internet permission and does not connect to a ULTRON cloud service. Gemini Screen Context Relay is not implemented; screen text stays on-device. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
         content.addView(Button(this).apply {
             text = "OPEN ANDROID APP PERMISSIONS"
             setOnClickListener {

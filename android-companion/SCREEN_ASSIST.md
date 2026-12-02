@@ -6,7 +6,7 @@
 - Before reading, the Accessibility event package must exactly match the current active window package. A stale event cannot authorize reading a different foreground app.
 - Visible text extraction is bounded by depth, child count and maximum characters. Accessibility child/root node handles are released after use.
 - Local Text Preview is OFF by default and requires a separate confirmation in ULTRON. It reads only while Accessibility is manually enabled, the foreground package is allowlisted and preview is ON. The latest bounded text is held only in process RAM for a local preview; it is never written to disk, logs or network. Disabling preview, interrupting the service or stopping the service clears the buffer. A timestamp and character count may be retained locally.
-- No automatic click, gesture, typing, form submission or cross-app action is implemented.
+- Screen Action Approval is optional and separate from text preview. The operator approves one exact visible label for one allowlisted package; the approval is single-use and expires after 15 seconds. Sensitive labels (send/pay/submit/transfer/confirm/delete/password/OTP/publish and Bengali equivalents) are blocked. The service scans the bounded active-window tree and clicks only when exactly one clickable target matches; zero or multiple targets fail closed. It does not use coordinates, type text, gesture, submit forms or execute arbitrary commands.
 - Optional floating U bubble requires Android's Display over other apps permission and foreground user initiation. Tap opens ULTRON; long-press stops it. It does not capture screen contents.
 - Notification Listener remains opt-in and event-count-only. It never reads notification title, body, sender, OTP, actions or attachments. Financial and credential-related packages are blocked even if manually allowlisted.
 
@@ -15,12 +15,11 @@
 2. Manually enable ULTRON Screen Assist in Android Accessibility settings.
 3. In ULTRON > Accessibility & Screen Reading, choose Enable / Disable Local Text Preview and confirm.
 4. Open the allowlisted app, then return to ULTRON and choose View Current Local Screen Preview.
-5. Use Clear or Disable to erase the in-memory text. Leaving the process or stopping the service also clears it.
-6. Do not use this with private chats, banking, health, identity or credential apps. Sensitive package patterns are blocked, but package-name filtering cannot guarantee that every sensitive app is identified.
+7. Do not use this with private chats, banking, health, identity or credential apps. Sensitive package patterns are blocked, but package-name filtering cannot guarantee that every sensitive app is identified.
 
 ## Not implemented / platform limitations
-- Always-on wake word and continuous background microphone capture are not implemented. Voice remains user-initiated. A future wake-word mode must be opt-in, foreground-notification-visible, locally processed, battery bounded and immediately stoppable.
-- No foreground microphone service is started.
+- Wake phrase is not an always-on DSP/hardware wake-word engine. It is a user-started foreground SpeechRecognizer loop, may consume battery, may be stopped by Android/OEM policy, and requires real-device testing. It stops after phrase detection and does not execute commands.
+- Gemini Screen Context Relay, remote screen-text upload and cloud screen analysis are not implemented. The companion has no Internet permission.
 - Read-only Device Health screen reports battery state, system RAM, ULTRON app files/cache size, free space on the app-private data volume and device uptime. It uses local public APIs, requests no additional permission and sends no telemetry.
 - Device Owner/MDM provisioning is not enabled; ordinary apps cannot grant themselves Device Owner after setup.
 - Shizuku/root/shell, system-file editing, force-stop, mobile-data toggling, call-log/SMS/contact harvesting, auto-reply, notification action execution and app-install management are not enabled.
