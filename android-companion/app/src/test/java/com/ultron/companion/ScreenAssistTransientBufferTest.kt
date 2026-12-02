@@ -8,7 +8,7 @@ class ScreenAssistTransientBufferTest {
     fun publishExposesOnlyBoundedNonEmptySnapshot() {
         ScreenAssistTransientBuffer.clear()
         ScreenAssistTransientBuffer.publish("com.example.reader", "Visible sample", 1234L)
-        val snapshot = ScreenAssistTransientBuffer.snapshot()
+        val snapshot = ScreenAssistTransientBuffer.snapshot(1234L)
         assertNotNull(snapshot)
         assertEquals("com.example.reader", snapshot?.packageName)
         assertEquals("Visible sample", snapshot?.text)

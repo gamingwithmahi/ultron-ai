@@ -643,7 +643,7 @@ class MainActivity : Activity() {
             return
         }
         val body = TextView(this).apply {
-            text = "Source: ${snapshot.packageName}\\nCaptured: " +
+            text = "Source: ${snapshot.packageName}\nCaptured: " +
                 android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
                 "\n\n" + snapshot.text
             textSize = 14f

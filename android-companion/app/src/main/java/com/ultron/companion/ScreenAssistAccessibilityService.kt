@@ -22,7 +22,14 @@ object ScreenAssistTransientBuffer {
         current = ScreenAssistSnapshot(packageName, capturedAt, text)
     }
 
-    fun snapshot(): ScreenAssistSnapshot? = current
+    fun snapshot(now: Long = System.currentTimeMillis()): ScreenAssistSnapshot? {
+        val value = current ?: return null
+        if (now < value.capturedAt || now - value.capturedAt > 60_000L) {
+            clear()
+            return null
+        }
+        return value
+    }
 
     fun clear() {
         current = null
@@ -98,6 +105,9 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
             ScreenAssistTransientBuffer.clear()
             return
         }
+        // Keep the last approved preview while ULTRON itself is foreground so the user can inspect it.
+        // Do not read ULTRON's own UI or any other non-allowlisted app.
+        if (eventPackage == packageName) return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val allowed = allowedPackages(prefs)
         if (!ScreenAssistPolicy.mayRead(eventPackage, allowed) ||
