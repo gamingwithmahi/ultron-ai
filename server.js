@@ -556,6 +556,7 @@ app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,
  const sessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
  const approval=await pool.query("SELECT payload FROM ultron_approvals WHERE id=$1 AND owner_id=$2 AND owner_session_hash=$3",[q.params.id,operatorId,sessionHash]);
  let recipientOptInEvidence=null;
+ if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="gmail.send"&&!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({ok:false,code:"PRIVACY_ACCESS_DISABLED"});
  if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="whatsapp.send"){
   try{
    const message=whatsappCloud.validateTextMessage(approval.rows[0].payload.actionPayload||{});
