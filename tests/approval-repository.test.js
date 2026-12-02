@@ -239,7 +239,7 @@ test("execution outcome is finalized once and audit stores only sanitized provid
  assert.equal(result.value.executionProviderMessageId,"gmail-id-123");
  assert.equal(result.value.executionFailureCode,null);
  assert.ok(statements.some(x=>x.sql==="COMMIT"));
- assert.ok(statements.some(x=>x.sql.includes("approval.execution_succeeded")));
+ assert.ok(statements.some(x=>x.sql.includes("INSERT INTO ultron_audit") && x.params && x.params[2] === "approval.execution_succeeded"));
 });
 
 test("execution outcome refuses mismatched digest and duplicate finalization",async()=>{
