@@ -109,6 +109,7 @@ async function googleAccessToken(service){
  if(!result.rowCount)throw Object.assign(new Error("Google service is not connected"),{status:404});
  const token=await googleOAuth.readTokens(result.rows[0].encrypted_tokens);
  if(service==="gmail"&&(!token.scopes.includes(googleOAuth.SCOPES.gmail[0])||token.scopes.includes("https://www.googleapis.com/auth/gmail.readonly")))throw Object.assign(new Error("Gmail connection uses an outdated or broader permission. Disconnect ULTRON, revoke its access in your Google Account, then reconnect for metadata-only access."),{status:403});
+ if(service==="gmail_send"&&(!token.scopes.includes(googleOAuth.SCOPES.gmail_send[0])||token.scopes.includes("https://www.googleapis.com/auth/gmail.readonly")))throw Object.assign(new Error("Gmail Send connection is missing the exact gmail.send scope or has an overly broad scope."),{status:403});
  if(token.encrypted!==result.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service=$1",[service,token.encrypted]);
  return token.accessToken;
 }
@@ -217,7 +218,7 @@ app.get("/api/integrations/google/status",auth,async(_q,r)=>{
 app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{
  if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
  const service=q.params.service;
- if(!["gmail","calendar"].includes(service))return r.status(404).send("Unknown Google service");
+ if(!["gmail","gmail_send","calendar"].includes(service))return r.status(404).send("Unknown Google service");
  if(!pool)return r.status(503).send("Google connection requires PostgreSQL.");
  if(!googleOAuth.config())return r.status(503).send("Google OAuth is not configured. See docs/GOOGLE_OAUTH.md.");
  const state=crypto.randomBytes(32).toString("hex");
@@ -247,6 +248,28 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
   audit("integration.google.connected",service+" connected with verified Google identity and read-only access");await persist();
   r.redirect(302,"/admin?google=connected");
  }catch(error){audit("integration.google.failed",service+" OAuth callback failed");await persist();r.redirect(302,"/admin?google=failed")}
+});
+app.get("/api/integrations/google/gmail-send/verify",auth,googleOAuthLimiter,async(_q,r)=>{
+ if(!pool)return r.status(503).json({ok:false,verified:false,code:"POSTGRES_REQUIRED"});
+ if(!googleOAuth.config())return r.status(503).json({ok:false,verified:false,code:"GOOGLE_OAUTH_NOT_CONFIGURED"});
+ try{
+  const connection=await pool.query("SELECT encrypted_tokens,email,scopes FROM ultron_google_connections WHERE service='gmail_send'");
+  if(!connection.rowCount)return r.status(404).json({ok:false,verified:false,code:"GMAIL_SEND_NOT_CONNECTED"});
+  const token=await googleOAuth.readTokens(connection.rows[0].encrypted_tokens);
+  if(!token.scopes.includes(googleOAuth.SCOPES.gmail_send[0])||token.scopes.includes("https://www.googleapis.com/auth/gmail.readonly"))return r.status(403).json({ok:false,verified:false,code:"GMAIL_SEND_SCOPE_MISMATCH"});
+  const response=await fetch("https://oauth2.googleapis.com/tokeninfo",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({access_token:token.accessToken}),signal:AbortSignal.timeout(8000)});
+  const raw=await response.text().catch(()=>"");
+  if(Buffer.byteLength(raw,"utf8")>16*1024)return r.status(502).json({ok:false,verified:false,code:"TOKENINFO_RESPONSE_TOO_LARGE"});
+  let info={};try{info=JSON.parse(raw)}catch{return r.status(502).json({ok:false,verified:false,code:"TOKENINFO_INVALID_RESPONSE"})}
+  const granted=typeof info.scope==="string"?info.scope.split(/\\s+/):[];
+  const verified=response.ok&&granted.includes(googleOAuth.SCOPES.gmail_send[0])&&(!info.email||info.email===connection.rows[0].email);
+  if(!verified)return r.status(403).json({ok:false,verified:false,code:"GMAIL_SEND_CREDENTIAL_REJECTED"});
+  if(token.encrypted!==connection.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service='gmail_send'",[token.encrypted]);
+  return r.json({ok:true,verified:true,service:"gmail_send",email:connection.rows[0].email,scope:"gmail.send",sendExecutionEnabled:false,approvalRequired:true});
+ }catch(error){
+  console.error("Gmail Send credential verification failed:",{errorName:String(error&&error.name||"Error").slice(0,60),errorCode:String(error&&error.code||"").slice(0,40)});
+  return r.status(503).json({ok:false,verified:false,code:"GMAIL_SEND_VERIFICATION_FAILED"});
+ }
 });
 app.post("/api/integrations/google/:service/disconnect",auth,checkCsrf,async(q,r)=>{
  const service=q.params.service;
