@@ -80,7 +80,7 @@ const PRIVACY_SETTING_KEYS=["memoryStorageEnabled","assistantMemoryContextEnable
 async function loadPrivacySettings(){
  const form=$("privacy-settings-form");if(!form)return;
  try{
-  const data=await api("/api/privacy/settings");privacySettings=data.settings||{};$("vision-status").textContent=privacySettings.computerVisionEnabled?"PRIVACY GATE OPEN · CONSENT REQUIRED":"PRIVACY GATE CLOSED";$("vision-screen").disabled=!privacySettings.computerVisionEnabled;
+  const data=await api("/api/privacy/settings");privacySettings=data.settings||{};$("vision-status").textContent=privacySettings.computerVisionEnabled?"PRIVACY GATE OPEN · CONSENT REQUIRED":"PRIVACY GATE CLOSED";$("vision-screen").disabled=!privacySettings.computerVisionEnabled;$("vision-camera-start").disabled=!privacySettings.computerVisionEnabled;if(!privacySettings.computerVisionEnabled)stopVisionCamera();
   for(const key of PRIVACY_SETTING_KEYS)form.elements[key].checked=privacySettings[key]===true;
   $("privacy-save-status").textContent="SERVER SETTINGS LOADED · "+prettyTime(new Date().toISOString());
   $("privacy-export").disabled=!privacySettings.dataExportEnabled;
