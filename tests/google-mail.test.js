@@ -7,13 +7,13 @@ test("Gmail message is encoded as base64url plain text", () => {
   const decoded = Buffer.from(raw,"base64url").toString("utf8");
   assert.match(decoded,/To: person@example.com/);
   assert.match(decoded,/Subject: Hello/);
-  assert.match(decoded,/Content-Type: text\\/plain/);
-  assert.match(decoded,/Line one\\r\\nLine two/);
+  assert.match(decoded,/Content-Type: text\/plain/);
+  assert.match(decoded,/Line one\r\nLine two/);
 });
 test("Gmail message rejects header injection and invalid recipients", () => {
-  assert.throws(() => mail.buildRawMessage({to:"person@example.com\\r\\nBcc: attacker@example.com",subject:"Hello",body:"Text"}),/Invalid recipient/);
+  assert.throws(() => mail.buildRawMessage({to:"person@example.com\r\nBcc: attacker@example.com",subject:"Hello",body:"Text"}),/Invalid recipient/);
   assert.throws(() => mail.buildRawMessage({to:"bad address",subject:"Hello",body:"Text"}),/valid recipient/);
-  assert.throws(() => mail.buildRawMessage({to:"person@example.com",subject:"Hi\\nBcc: x@example.com",body:"Text"}),/Invalid subject/);
+  assert.throws(() => mail.buildRawMessage({to:"person@example.com",subject:"Hi\nBcc: x@example.com",body:"Text"}),/Invalid subject/);
 });
 test("Gmail message requires bounded plain-text body", () => {
   assert.throws(() => mail.buildRawMessage({to:"person@example.com",subject:"Hello",body:""}),/body/);
