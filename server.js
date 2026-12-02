@@ -252,9 +252,9 @@ app.post("/api/devices/pairing/challenges",auth,checkCsrf,devicePairingLimiter,a
  }catch(error){r.status(503).json({error:"Unable to create a durable device pairing challenge."})}
 });
 app.post("/api/devices/pairing/complete",devicePairingLimiter,async(q,r)=>{
- if(!pool)return r.status(503).json({error:"Secure device pairing requires PostgreSQL.",code:"DEVICE_PAIRING_REQUIRES_POSTGRES"});
  const body=q.body||{},challengeId=typeof body.challengeId==="string"?body.challengeId:"";
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(challengeId))return r.status(400).json({error:"Invalid pairing request."});
+ if(!pool)return r.status(503).json({error:"Secure device pairing requires PostgreSQL.",code:"DEVICE_PAIRING_REQUIRES_POSTGRES"});
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
