@@ -20,9 +20,13 @@ test("active opt-in lookup is owner-session and exact-recipient bound",async()=>
  assert.equal(evidence.verified,true);assert.equal(evidence.recipient,"8801712345678");
  assert.equal(params[0],"operator");assert.equal(params[2],repo.hashRecipient("8801712345678"));
 });
-test("opt-in revocation is scoped to the authenticated owner and session",async()=>{
+test("revoking one opt-in revokes every active record for that recipient in the owner session",async()=>{
  let sql,params;
- const pool={query:async(q,p)=>{sql=q;params=p;return{rowCount:1,rows:[{id:"consent-1",revoked_at:"2026-12-02T11:00:00.000Z"}]}}};
+ const pool={query:async(q,p)=>{sql=q;params=p;return{rowCount:2,rows:[{id:"consent-1",revoked_at:"2026-12-02T11:00:00.000Z"},{id:"consent-2",revoked_at:"2026-12-02T11:00:00.000Z"}]}}};
  const result=await repo.revokeOptIn(pool,{id:"consent-1",ownerId:"operator",sessionId:"session-1"});
- assert.equal(result.ok,true);assert.match(sql,/owner_id=\$2 AND owner_session_hash=\$3/);assert.equal(params[0],"consent-1");
+ assert.equal(result.ok,true);
+ assert.match(sql,/WITH selected AS/);
+ assert.match(sql,/recipient_hash=\(SELECT recipient_hash FROM selected\)/);
+ assert.match(sql,/owner_session_hash=\$3/);
+ assert.equal(params[0],"consent-1");
 });
