@@ -2,6 +2,10 @@ package com.ultron.companion
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.util.Base64
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -18,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Visible, user-started voice session. Recognition is restricted to Android's on-device
@@ -34,6 +39,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var listening = false
     private var recognizedCommand: VoiceCommand = VoiceCommand.UNKNOWN
+    private var recognizedTranscript: String = ""
+    private lateinit var geminiDraftButton: Button
     private var recognizedTask: TaskVoiceIntent? = null
     private lateinit var executeButton: Button
     private var selectedLanguage = LANG_BENGALI
@@ -78,6 +85,11 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         listenButton = Button(this).apply {
             text = "START LISTENING"
             setOnClickListener { startVoiceSession() }
+        }
+        geminiDraftButton = Button(this).apply {
+            text = "REVIEW TRANSCRIPT IN GEMINI CHAT"
+            isEnabled = false
+            setOnClickListener { confirmGeminiDraft() }
         }
         executeButton = Button(this).apply {
             text = "EXECUTE RECOGNIZED COMMAND"
@@ -125,6 +137,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             addView(listenButton, match())
             addView(transcript, match())
             addView(result, match())
+            addView(geminiDraftButton, match())
             addView(executeButton, match())
             addView(Button(this@VoiceSessionActivity).apply {
                 text = "SPEAK RESPONSE"
@@ -174,6 +187,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         if (listening) return
         recognizedCommand = VoiceCommand.UNKNOWN
         recognizedTask = null
+        recognizedTranscript = ""
+        geminiDraftButton.isEnabled = false
         executeButton.isEnabled = false
         result.text = "No action has been executed."
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -252,7 +267,9 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showRecognizedCommand(spoken: String) {
-        transcript.text = if (spoken.isBlank()) "No speech was recognized." else spoken
+        recognizedTranscript = spoken.trim().take(MAX_TRANSCRIPT_CHARS)
+        transcript.text = if (spoken.isBlank()) "No speech was recognized." else recognizedTranscript
+        geminiDraftButton.isEnabled = recognizedTranscript.isNotBlank()
         val task = TaskVoiceIntentPolicy.parse(spoken)
         val command = if (task != null) VoiceCommand.CREATE_TASK else VoiceCommandPolicy.classify(spoken)
         recognizedTask = task
@@ -278,6 +295,44 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             VoiceCommand.UNKNOWN -> "Unknown command. ULTRON did not execute anything."
         }
         status.text = if (command == VoiceCommand.UNKNOWN) "Recognition finished. No action is available." else "Recognition finished. Review the result, then tap Execute if you want."
+    }
+
+    private fun confirmGeminiDraft() {
+        val text = recognizedTranscript.trim()
+        if (text.isBlank() || text.length > MAX_TRANSCRIPT_CHARS) {
+            status.text = "No valid recognized transcript is available to share."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Review transcript in ULTRON Gemini Chat?")
+            .setMessage("Your recognized transcript will be placed into the ULTRON web chat draft. It is not sent automatically. Privacy Settings must have Voice Input & Output enabled. Review the draft and press Send in the web app only if you choose.")
+            .setPositiveButton("OPEN GEMINI CHAT") { _, _ -> openGeminiDraft(text) }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun openGeminiDraft(text: String) {
+        val payload = JSONObject()
+            .put("version", 1)
+            .put("language", selectedLanguage)
+            .put("capturedAt", System.currentTimeMillis())
+            .put("transcript", text)
+            .toString()
+        val encoded = Base64.encodeToString(
+            payload.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+        if (encoded.length > 5000) {
+            status.text = "Transcript is too large to share safely."
+            return
+        }
+        val target = Uri.parse("https://ultron-ai-5ivx.onrender.com/admin#voice-draft=$encoded")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, target))
+            status.text = "Transcript opened as a draft. ULTRON will not send it until you review and press Send in the web chat."
+        } catch (_: ActivityNotFoundException) {
+            status.text = "No browser is available. Your transcript remains on this device."
+        }
     }
 
     private fun speakLocalResponse() {
@@ -384,6 +439,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     companion object {
         private const val REQUEST_MICROPHONE = 810
         private const val STATE_LANGUAGE = "voice_language"
+        private const val MAX_TRANSCRIPT_CHARS = 2000
         private const val LANG_BENGALI = "bn"
         private const val LANG_ENGLISH = "en"
     }

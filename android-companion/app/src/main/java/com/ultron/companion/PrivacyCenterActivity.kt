@@ -44,7 +44,7 @@ class PrivacyCenterActivity : Activity() {
         section(content, "LOCAL MEMORY",
             "Approved command history is OFF by default. If you enable it in Local Memory, ULTRON stores only the command category and timestamp after you approve a supported action. Raw speech transcripts and audio are not stored. You can disable saving or clear the history at any time.")
         section(content, "NETWORK & THIRD-PARTY SERVICES",
-            "The Android companion currently has no Internet permission and does not connect to a ULTRON cloud service. Gemini Screen Context Relay is not implemented; screen text stays on-device. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
+            "The Android companion uses HTTPS for device pairing, server health checks, and user-initiated handoffs. Voice recognition itself is on-device and audio is not uploaded by the companion. If you explicitly choose Review Transcript in Gemini Chat, the recognized text is placed in a browser draft; the web app requires Voice Input & Output to be enabled, and nothing is sent until you review the draft and press Send. Screen Context Relay similarly requires its separate privacy toggle and a manual Send action. Android speech and Text-to-Speech providers are system components; their own privacy behavior is governed by your device and provider settings.")
         content.addView(Button(this).apply {
             text = "OPEN ANDROID APP PERMISSIONS"
             setOnClickListener {

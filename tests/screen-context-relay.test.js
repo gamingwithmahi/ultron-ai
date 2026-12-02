@@ -24,3 +24,16 @@ test("screen context payload is read from a URL fragment and removed from browse
  assert.ok(client.includes('const prefix="#screen-context="'));
  assert.ok(client.includes('history.replaceState(null,"",window.location.pathname+window.location.search+"#assistant-chat")'));
 });
+
+test("voice transcript handoff is privacy-gated and never auto-submits",()=>{
+ const client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");
+ const activity=fs.readFileSync(require.resolve("../android-companion/app/src/main/java/com/ultron/companion/VoiceSessionActivity.kt"),"utf8");
+ const privacy=fs.readFileSync(require.resolve("../android-companion/app/src/main/java/com/ultron/companion/PrivacyCenterActivity.kt"),"utf8");
+ assert.ok(client.includes('const prefix="#voice-draft="'));
+ assert.ok(client.includes("privacySettings.voiceFeaturesEnabled!==true"));
+ assert.ok(client.includes("Review it, then press SEND COMMAND"));
+ assert.ok(activity.includes("AlertDialog.Builder(this)"));
+ assert.ok(activity.includes("Intent(Intent.ACTION_VIEW, target)"));
+ assert.ok(!activity.includes("HttpURLConnection"));
+ assert.ok(privacy.includes("Review Transcript in Gemini Chat"));
+});

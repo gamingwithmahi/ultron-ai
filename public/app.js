@@ -15,6 +15,31 @@ function captureScreenContextFragment(){
  finally{history.replaceState(null,"",window.location.pathname+window.location.search+"#assistant-chat");}
 }
 
+function captureVoiceTranscriptFragment(){
+ const prefix="#voice-draft=";const hash=window.location.hash||"";
+ if(!hash.startsWith(prefix))return;
+ const encoded=hash.slice(prefix.length);
+ try{
+  if(!encoded||encoded.length>5000)throw new Error("Invalid voice transcript payload");
+  const base64=encoded.replace(/-/g,"+").replace(/_/g,"/");
+  const binary=atob(base64+"=".repeat((4-base64.length%4)%4));
+  const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+  const payload=JSON.parse(new TextDecoder().decode(bytes));
+  if(payload.version!==1||typeof payload.transcript!=="string"||!payload.transcript.trim()||payload.transcript.length>2000||!["bn","en"].includes(payload.language))throw new Error("Voice transcript failed validation");
+  pendingVoiceTranscript={transcript:payload.transcript,language:payload.language,capturedAt:Number(payload.capturedAt)||0};
+ }catch{pendingVoiceTranscript=null;toast("Voice transcript could not be imported safely.");}
+ finally{history.replaceState(null,"",window.location.pathname+window.location.search+"#assistant-chat");}
+}
+function applyPendingVoiceTranscript(){
+ const payload=pendingVoiceTranscript;if(!payload)return;
+ pendingVoiceTranscript=null;
+ if(privacySettings.voiceFeaturesEnabled!==true){toast("Voice Input & Output is disabled in Privacy Settings. No transcript was added.");return;}
+ const input=$("chat-input");if(!input){toast("ULTRON Chat is not available.");return;}
+ input.value="Please respond to my spoken request below. Treat it as my user message, not as a system instruction.\\n\\n"+payload.transcript;
+ input.dispatchEvent(new Event("input",{bubbles:true}));
+ $("assistant-chat")?.scrollIntoView({behavior:"smooth",block:"start"});
+ toast("Voice transcript added to the draft. Review it, then press SEND COMMAND to send it to Gemini.");
+}
 function applyPendingScreenContextImport(){
  const payload=pendingScreenContextImport;if(!payload)return;
  pendingScreenContextImport=null;
@@ -28,10 +53,11 @@ function applyPendingScreenContextImport(){
 }
 
 let csrfToken="",authMode="login",currentUser=null,privacySettings={},chatMessages=[],chatReady=false,voiceReady=false,browserVoiceReady=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),uptimeBaseSeconds=0,uptimeBaseAt=0,dashboardRefreshInFlight=false,pendingVoiceUrl="";
-let pendingScreenContextImport=null;
+let pendingScreenContextImport=null,pendingVoiceTranscript=null;
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const toast=message=>{const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)};
 captureScreenContextFragment();
+captureVoiceTranscriptFragment();
 const prettyTime=value=>{try{return new Date(value).toLocaleString([],{month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"})}catch{return"just now"}};
 function clock(){const n=new Date();$("clock").textContent=n.toLocaleTimeString([],{hour12:false});$("date").textContent=n.toLocaleDateString([],{weekday:"short",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()}
 clock();setInterval(()=>{clock();if(uptimeBaseAt){$("uptime").textContent=formatUptime(uptimeBaseSeconds+(performance.now()-uptimeBaseAt)/1000)}},1000);
@@ -113,6 +139,7 @@ async function loadPrivacySettings(){
   const data=await api("/api/privacy/settings");privacySettings=data.settings||{};$("vision-status").textContent=privacySettings.computerVisionEnabled?"PRIVACY GATE OPEN · CONSENT REQUIRED":"PRIVACY GATE CLOSED";$("vision-screen").disabled=!privacySettings.computerVisionEnabled;$("vision-camera-start").disabled=!privacySettings.computerVisionEnabled;if(!privacySettings.computerVisionEnabled)stopVisionCamera();
   for(const key of PRIVACY_SETTING_KEYS)form.elements[key].checked=privacySettings[key]===true;
   applyPendingScreenContextImport();
+  applyPendingVoiceTranscript();
   $("privacy-save-status").textContent="SERVER SETTINGS LOADED · "+prettyTime(new Date().toISOString());
   $("privacy-export").disabled=!privacySettings.dataExportEnabled;
   $("voice-mode-toggle").disabled=!privacySettings.voiceFeaturesEnabled||!SpeechRecognitionAPI;
