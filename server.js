@@ -250,7 +250,7 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
   const profile=await googleOAuth.fetchUserInfo(tokenData.accessToken);
   if(!profile.sub||!profile.email||profile.email_verified!==true)throw new Error("Google account identity could not be verified");
   await pool.query("INSERT INTO ultron_google_connections (service,encrypted_tokens,email,scopes,connected_at,updated_at) VALUES ($1,$2,$3,$4,NOW(),NOW()) ON CONFLICT (service) DO UPDATE SET encrypted_tokens=EXCLUDED.encrypted_tokens,email=EXCLUDED.email,scopes=EXCLUDED.scopes,connected_at=NOW(),updated_at=NOW()",[service,token.encrypted,profile.email,token.scopes]);
-  audit("integration.google.connected",service+" connected with verified Google identity and read-only access");await persist();
+  audit("integration.google.connected",service+" connected with verified Google identity and "+(service==="gmail_send"?"send-only permission":"read-only access"));await persist();
   r.redirect(302,"/admin?google=connected");
  }catch(error){audit("integration.google.failed",service+" OAuth callback failed");await persist();r.redirect(302,"/admin?google=failed")}
 });
@@ -558,7 +558,7 @@ app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,
  const sessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
  const approval=await pool.query("SELECT payload FROM ultron_approvals WHERE id=$1 AND owner_id=$2 AND owner_session_hash=$3",[q.params.id,operatorId,sessionHash]);
  let recipientOptInEvidence=null;
- if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="gmail.send"&&!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({ok:false,code:"PRIVACY_ACCESS_DISABLED"});
+ if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="gmail.send"&&!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceSendAccessEnabled)return r.status(403).json({ok:false,code:"PRIVACY_ACCESS_DISABLED"});
  if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="whatsapp.send"){
   try{
    const message=whatsappCloud.validateTextMessage(approval.rows[0].payload.actionPayload||{});
