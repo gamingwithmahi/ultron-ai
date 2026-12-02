@@ -96,7 +96,7 @@ test("approval API reuses an identical pending request after a retry without a c
     risk: "high",
     capabilityId: "gmail.send",
     target: "customer@example.com",
-    actionPayload: { subject: "Project update", body: "The reviewed status is ready." }
+    actionPayload: { to: "customer@example.com", subject: "Project update", body: "The reviewed status is ready." }
   };
   const first = await call(base, "/api/approvals", { method: "POST", cookies, csrf, body: payload });
   assert.equal(first.status, 201);

@@ -212,7 +212,7 @@ test("capability-bound approval records require an exact target and JSON payload
     risk: "high",
     capabilityId: "gmail.send",
     target: "recipient@example.com",
-    actionPayload: { subject: "Status", body: "Reviewed message" }
+    actionPayload: { to: "recipient@example.com", subject: "Status", body: "Reviewed message" }
   };
   assert.equal(validateApprovalRequest(base).ok, true);
   for (const invalid of [
@@ -233,7 +233,7 @@ test("approval fingerprint binds capability, target and exact payload", () => {
     risk: "high",
     capabilityId: "gmail.send",
     target: "recipient@example.com",
-    actionPayload: { subject: "Status", body: "Reviewed message" }
+    actionPayload: { to: "recipient@example.com", subject: "Status", body: "Reviewed message" }
   };
   const item = createApprovalRecord(input).value;
   item.actionPayload.body = "Altered message";
@@ -252,7 +252,7 @@ test("approval payload rejects oversized and deeply nested JSON", () => {
     risk: "high",
     capabilityId: "gmail.send",
     target: "recipient@example.com",
-    actionPayload: { body: "x".repeat(9000) }
+    actionPayload: { to: "recipient@example.com", body: "x".repeat(9000) }
   };
   assert.match(validateApprovalRequest(base).error, /8 KB/);
   let nested = "leaf";
@@ -271,7 +271,7 @@ test("approval ownership is included in the integrity digest and review is ident
     risk: "high",
     capabilityId: "gmail.send",
     target: "recipient@example.com",
-    actionPayload: { subject: "Status", body: "Reviewed message" }
+    actionPayload: { to: "recipient@example.com", subject: "Status", body: "Reviewed message" }
   }, now, "operator-one").value;
   assert.equal(item.ownerId, "operator-one");
   const wrongOperator = reviewApproval(item, "approved", now, "operator-two", "operator-two");
@@ -381,4 +381,24 @@ test("review completed within SLA stays closed after its deadline passes",()=>{
  const reviewedAt=new Date("2026-11-30T13:00:00.000Z");
  assert.equal(reviewApproval(item,"approved",reviewedAt).ok,true);
  assert.equal(getSlaState(item,new Date("2026-12-02T00:00:00.000Z").getTime()).status,"closed");
+});
+
+
+test("Gmail and WhatsApp approvals bind the displayed target to the exact payload recipient", () => {
+ const base={title:"Review message recipient",details:"The recipient shown in the Approval Center must match the payload recipient exactly.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Reviewed message"}};
+ assert.equal(validateApprovalRequest(base).ok,true);
+ assert.equal(validateApprovalRequest({...base,actionPayload:{...base.actionPayload,to:"attacker@example.com"}}).ok,false);
+ assert.equal(validateApprovalRequest({...base,actionPayload:{subject:"Approved",body:"Reviewed message"}}).ok,false);
+ assert.equal(validateApprovalRequest({...base,actionType:"other"}).ok,false);
+ const whatsapp={...base,capabilityId:"whatsapp.send",target:"8801712345678",actionPayload:{to:"8801712345678",body:"Reviewed message"}};
+ assert.equal(validateApprovalRequest(whatsapp).ok,true);
+ assert.equal(validateApprovalRequest({...whatsapp,actionPayload:{...whatsapp.actionPayload,to:"8801999999999"}}).ok,false);
+});
+
+test("recipient binding is part of the immutable approval request fingerprint",()=>{
+ const {createApprovalRecord,reviewApproval}=require("../lib/approval-policy");
+ const item=createApprovalRecord({title:"Send exact email",details:"The reviewed recipient must remain unchanged through approval.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},new Date(),"operator","session").value;
+ item.target="attacker@example.com";
+ assert.equal(reviewApproval(item,"approved",new Date(),"operator","operator","session").ok,false);
+ assert.equal(item.status,"pending");
 });
