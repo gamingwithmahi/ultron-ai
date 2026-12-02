@@ -57,10 +57,14 @@ object ScreenActionApprovalGate {
     @Synchronized
     fun consume(packageName: String, visibleLabel: String, now: Long = System.currentTimeMillis()): Boolean {
         val action = pending ?: return false
+        if (now > action.expiresAt) {
+            pending = null
+            return false
+        }
+        // A background app must not consume an approval intended for another package.
+        if (packageName != action.packageName) return false
         pending = null
-        return now <= action.expiresAt &&
-            packageName == action.packageName &&
-            visibleLabel.trim().equals(action.exactLabel, ignoreCase = true) &&
+        return visibleLabel.trim().equals(action.exactLabel, ignoreCase = true) &&
             isSafeLabel(visibleLabel)
     }
 
