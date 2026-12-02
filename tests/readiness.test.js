@@ -19,7 +19,7 @@ test("readiness weights total exactly one hundred and audit/migration controls a
  const report=buildReadinessReport({checks:healthy.filter(x=>x.id!=="migrations"),secureMode:true});
  assert.equal(report.score,90);assert.equal(report.status,"critical");assert.ok(report.recommendations.some(x=>x.id==="migrations"));
  const broken=buildReadinessReport({checks:healthy.map(x=>x.id==="auditIntegrity"?{...x,status:"failed"}:x),secureMode:true});
- assert.equal(broken.score,85);assert.equal(broken.status,"degraded");
+ assert.equal(broken.score,85);assert.equal(broken.status,"critical");
 });
 test("a high numeric score never overrides a failed mandatory production control",()=>{
  const {BLOCKING_CONTROLS}=require("../lib/readiness");
