@@ -63,6 +63,12 @@ class ApprovalCenterActivity : Activity() {
             text = "OPEN PRIVACY & PERMISSIONS"
             setOnClickListener { startActivity(Intent(this@ApprovalCenterActivity, PrivacyCenterActivity::class.java)) }
         }, match())
+        root.addView(Button(this).apply {
+            text = "OPEN FULL WEB APPROVAL QUEUE"
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://ultron-ai-5ivx.onrender.com/admin#approvals")))
+            }
+        }, match())
 
         root.addView(section("LOCAL SCREEN ACTION APPROVAL"))
         root.addView(label(
