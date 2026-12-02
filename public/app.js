@@ -76,7 +76,7 @@ async function loadDiagnostics(){
   }
  }catch(error){$("system-health-metrics").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';$("security-alert-feed").innerHTML='<div class="empty-state">Security event feed unavailable.</div>';$("diagnostics-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
-const PRIVACY_SETTING_KEYS=["memoryStorageEnabled","assistantMemoryContextEnabled","taskAndApprovalContextEnabled","conversationHistoryContextEnabled","googleWorkspaceReadAccessEnabled","voiceFeaturesEnabled","computerVisionEnabled","dataExportEnabled"];
+const PRIVACY_SETTING_KEYS=["agentLearningMemoryEnabled","memoryStorageEnabled","assistantMemoryContextEnabled","taskAndApprovalContextEnabled","conversationHistoryContextEnabled","googleWorkspaceReadAccessEnabled","voiceFeaturesEnabled","computerVisionEnabled","dataExportEnabled"];
 async function loadPrivacySettings(){
  const form=$("privacy-settings-form");if(!form)return;
  try{
@@ -569,8 +569,11 @@ async function pollAgentRun(id,attempt=0){
 
 async function loadAgentLearningMemory(){
  const root=$("agent-memory-list");if(!root)return;
- try{const data=await api("/api/agents/memory?status=pending_review"),items=data.memories||[];
- root.innerHTML=items.length?items.map(item=>'<article class="workspace-item"><div><b>'+escapeHtml(item.title)+'</b><small>PENDING REVIEW · '+prettyTime(item.created_at)+' · '+escapeHtml(item.review_completeness)+'</small><p>'+escapeHtml(item.content)+'</p><small>SOURCE RUN · '+escapeHtml(item.source_run_id)+'</small></div><div class="memory-record-actions"><button type="button" data-agent-memory-edit="'+escapeHtml(item.id)+'">EDIT</button><button type="button" data-agent-memory-approve="'+escapeHtml(item.id)+'">APPROVE</button><button type="button" data-agent-memory-reject="'+escapeHtml(item.id)+'">REJECT</button><button type="button" data-agent-memory-delete="'+escapeHtml(item.id)+'">DELETE</button></div></article>').join(""):'<div class="empty-state">No pending Agent learning proposals. New proposals appear only after a fully reviewed run.</div>';
+ try{
+ const [pending,approved]=await Promise.all([api("/api/agents/memory?status=pending_review"),api("/api/agents/memory?status=approved")]),items=pending.memories||[],active=approved.memories||[];
+ const pendingHtml=items.map(item=>'<article class="workspace-item"><div><b>'+escapeHtml(item.title)+'</b><small>PENDING REVIEW · '+prettyTime(item.created_at)+' · '+escapeHtml(item.review_completeness)+'</small><p>'+escapeHtml(item.content)+'</p><small>SOURCE RUN · '+escapeHtml(item.source_run_id)+'</small></div><div class="memory-record-actions"><button type="button" data-agent-memory-edit="'+escapeHtml(item.id)+'">EDIT</button><button type="button" data-agent-memory-approve="'+escapeHtml(item.id)+'">APPROVE</button><button type="button" data-agent-memory-reject="'+escapeHtml(item.id)+'">REJECT</button><button type="button" data-agent-memory-delete="'+escapeHtml(item.id)+'">DELETE</button></div></article>').join("");
+ const activeHtml=active.map(item=>'<article class="workspace-item"><div><b>'+escapeHtml(item.title)+'</b><small>APPROVED · EXPIRES '+prettyTime(item.expires_at)+'</small><p>'+escapeHtml(item.content)+'</p></div><div class="memory-record-actions"><button type="button" data-agent-memory-delete="'+escapeHtml(item.id)+'">DELETE</button></div></article>').join("");
+ root.innerHTML=(pendingHtml||'<div class="empty-state">No pending proposals.</div>')+'<h4>APPROVED LEARNING MEMORY</h4>'+(activeHtml||'<div class="empty-state">No approved Agent memories.</div>');
  }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 $("agent-memory-refresh")?.addEventListener("click",loadAgentLearningMemory);
