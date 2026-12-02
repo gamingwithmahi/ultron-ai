@@ -137,7 +137,7 @@ async function loadDeviceRegistry(){
  }catch(error){root.textContent=error.status===503?"Device registry requires the PostgreSQL database.":("Device registry unavailable · "+error.message)}
 }
 $("device-pairing-create")?.addEventListener("click",async event=>{
- const button=event.currentTarget,output=$("device-pairing-challenge");
+ const button=event.currentTarget,output=$("device-pairing-challenge");output.style.whiteSpace="pre-wrap";
  if(!currentUser){toast("SIGN IN REQUIRED");return}
  button.disabled=true;output.textContent="CREATING SHORT-LIVED CHALLENGE…";
  try{
@@ -155,7 +155,7 @@ $("registered-device-list")?.addEventListener("click",async event=>{
  const id=button.dataset.revokeDevice;
  if(!window.confirm("Revoke this Android public key? This blocks future use of this identity. No phone data is deleted."))return;
  button.disabled=true;
- try{await api("/api/devices/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{}});toast("DEVICE KEY REVOKED");await loadDeviceRegistry();loadAudit()}
+ try{await api("/api/devices/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:JSON.stringify({})});toast("DEVICE KEY REVOKED");await loadDeviceRegistry();loadAudit()}
  catch(error){toast("DEVICE REVOCATION FAILED · "+error.message);button.disabled=false}
 });
 $("system-control-request-form")?.addEventListener("submit",async event=>{
