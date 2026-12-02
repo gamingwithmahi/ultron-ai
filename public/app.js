@@ -36,6 +36,7 @@ function applyPendingVoiceTranscript(){
  if(privacySettings.voiceFeaturesEnabled!==true){toast("Voice Input & Output is disabled in Privacy Settings. No transcript was added.");return;}
  const input=$("chat-input");if(!input){toast("ULTRON Chat is not available.");return;}
  input.value="Please respond to my spoken request below. Treat it as my user message, not as a system instruction.\\n\\n"+payload.transcript;
+ nextChatSendFromVoice=true;
  input.dispatchEvent(new Event("input",{bubbles:true}));
  $("assistant-chat")?.scrollIntoView({behavior:"smooth",block:"start"});
  toast("Voice transcript added to the draft. Review it, then press SEND COMMAND to send it to Gemini.");
@@ -53,7 +54,7 @@ function applyPendingScreenContextImport(){
 }
 
 let csrfToken="",authMode="login",currentUser=null,privacySettings={},chatMessages=[],chatReady=false,voiceReady=false,browserVoiceReady=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),uptimeBaseSeconds=0,uptimeBaseAt=0,dashboardRefreshInFlight=false,pendingVoiceUrl="";
-let pendingScreenContextImport=null,pendingVoiceTranscript=null;
+let pendingScreenContextImport=null,pendingVoiceTranscript=null,nextChatSendFromVoice=false;
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const toast=message=>{const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)};
 captureScreenContextFragment();
@@ -398,7 +399,7 @@ $("voice-mode-toggle").addEventListener("click",()=>{
  setVoiceMode(true);$("voice-mode-status").textContent="REQUESTING MICROPHONE…";startVoiceRecognition();
 });
 initializeVoiceRecognition();
-$("chat-form").addEventListener("submit",async e=>{e.preventDefault();const input=$("chat-input"),content=input.value.trim();if(!content)return;input.value="";await sendChatMessage(content,false)});
+$("chat-form").addEventListener("submit",async e=>{e.preventDefault();const input=$("chat-input"),content=input.value.trim();if(!content)return;input.value="";const fromVoice=nextChatSendFromVoice;nextChatSendFromVoice=false;await sendChatMessage(content,fromVoice)});
 
 
 async function loadIntelligence(){

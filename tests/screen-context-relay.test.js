@@ -37,3 +37,10 @@ test("voice transcript handoff is privacy-gated and never auto-submits",()=>{
  assert.ok(!activity.includes("HttpURLConnection"));
  assert.ok(privacy.includes("Review Transcript in Gemini Chat"));
 });
+
+test("voice transcript reply uses the existing opt-in voice response path after manual Send",()=>{
+ const client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");
+ assert.ok(client.includes("nextChatSendFromVoice=true"));
+ assert.ok(client.includes("const fromVoice=nextChatSendFromVoice;nextChatSendFromVoice=false"));
+ assert.ok(client.includes("if(privacySettings.voiceFeaturesEnabled&&(voiceReady||browserVoiceReady))await speakAssistantReply(result.reply)"));
+});
