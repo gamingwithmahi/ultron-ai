@@ -75,6 +75,9 @@ test("provider network failure is uncertain and must never be automatically retr
   assert.equal(h.calls.filter(x=>x.finalize)[0].finalize.outcome,"uncertain");
   assert.equal(classifyProviderFailure(new Error("timeout")),"uncertain");
   assert.equal(classifyProviderFailure(Object.assign(new Error("rejected"),{status:403})),"failed");
+  assert.equal(classifyProviderFailure(Object.assign(new Error("rate limited"),{status:429})),"failed");
+  assert.equal(classifyProviderFailure(Object.assign(new Error("upstream error"),{status:500})),"uncertain");
+  assert.equal(classifyProviderFailure(Object.assign(new Error("gateway timeout"),{status:504})),"uncertain");
 });
 
 test("unsupported capabilities are rejected before claim", async () => {
