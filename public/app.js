@@ -141,7 +141,7 @@ $("device-pairing-create")?.addEventListener("click",async event=>{
  if(!currentUser){toast("SIGN IN REQUIRED");return}
  button.disabled=true;output.textContent="CREATING SHORT-LIVED CHALLENGE…";
  try{
-  const data=await api("/api/devices/pairing/challenges",{method:"POST",body:{}});
+  const data=await api("/api/devices/pairing/challenges",{method:"POST",body:JSON.stringify({})});
   output.textContent="CHALLENGE CREATED · EXPIRES "+prettyTime(data.expiresAt)+"\nChallenge ID: "+data.challengeId+"\nChallenge: "+data.challenge+"\n\nEnter both values in Android → Secure Device Identity & Pairing. Keep this value private and use it once.";
   const copy=document.createElement("button");copy.type="button";copy.className="secondary-button";copy.textContent="COPY CHALLENGE DETAILS";
   copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("Challenge ID: "+data.challengeId+"\nChallenge: "+data.challenge);toast("PAIRING CHALLENGE COPIED")}catch{toast("CLIPBOARD ACCESS UNAVAILABLE")}});
