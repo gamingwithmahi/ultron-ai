@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express=require("express"),helmet=require("helmet"),rateLimit=require("express-rate-limit"),path=require("path"),fs=require("fs"),crypto=require("crypto");
 const {generateAssistantReply}=require("./lib/ai-provider");
+const visionProvider=require("./lib/vision-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
 const {Pool}=require("pg");
@@ -602,6 +603,16 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  }
  catch(e){r.status(e.status||502).json({error:e.message||"Assistant provider unavailable"})}
 });
+const visionLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-7",legacyHeaders:false});
+app.post("/api/vision/analyze",auth,checkCsrf,visionLimiter,express.raw({type:["image/jpeg","image/png","image/webp"],limit:"3mb"}),async(q,r)=>{
+ if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).computerVisionEnabled)return r.status(403).json({error:"Computer Vision is disabled in Privacy Controls. Enable it before sending an image.",code:"PRIVACY_VISION_DISABLED"});
+ const mime=String(q.get("Content-Type")||"").split(";")[0].toLowerCase(),validation=visionProvider.validateImage(q.body,mime);
+ if(!validation.ok)return r.status(400).json({error:validation.error,code:"VISION_IMAGE_INVALID"});
+ const prompt=String(q.get("X-Vision-Task")||"Describe the image").slice(0,500);
+ try{const result=await visionProvider.analyzeImage({mimeType:mime,base64:q.body.toString("base64"),prompt});r.set("Cache-Control","no-store");r.json({analysis:result.text,provider:"Gemini",model:result.model,stored:false,biometricIdentification:false,externalActionsEnabled:false})}
+ catch(error){r.status(error.status||502).json({error:error.message||"Visual analysis failed safely."})}
+});
+
 app.post("/api/assistant/speech",auth,checkCsrf,chatLimiter,async(q,r)=>{
  if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).voiceFeaturesEnabled)return r.status(403).json({error:"Voice features are disabled in Privacy Controls",code:"PRIVACY_VOICE_DISABLED"});
  const text=typeof (q.body&&q.body.text)==="string"?q.body.text.trim():"";

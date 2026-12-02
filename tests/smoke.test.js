@@ -419,3 +419,5 @@ test("security event feed classifies events and excludes unrelated audit records
   assert.equal(result.summary.high, 1);
   assert.equal(result.summary.unreadAlerts, 1);
 });
+
+test("Computer Vision is authenticated, opt-in, bounded, and does not persist images or execute actions",()=>{const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),privacy=fs.readFileSync(require.resolve("../lib/privacy-settings.js"),"utf8"),html=fs.readFileSync(require.resolve("../public/index.html"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");assert.ok(server.includes('app.post("/api/vision/analyze",auth,checkCsrf,visionLimiter'));assert.ok(server.includes("computerVisionEnabled"));assert.ok(server.includes('limit:"3mb"'));assert.ok(server.includes("stored:false"));assert.ok(privacy.includes("computerVisionEnabled: false"));assert.ok(html.includes('id="computer-vision"')&&html.includes('id="vision-consent"'));assert.ok(client.includes("getDisplayMedia"));assert.ok(client.includes("X-CSRF-Token"));assert.ok(!server.includes("store.vision"))});

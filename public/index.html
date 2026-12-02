@@ -27,7 +27,7 @@
       <div class="side-label">COMMAND</div>
       <nav class="nav" id="primary-navigation" aria-label="Primary">
         <a class="nav-link active" href="#overview"><span>⌘</span> Overview</a>
-        <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
+        <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#computer-vision"><span>▧</span> Computer Vision</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
         <a class="nav-link" href="#activity"><span>⌁</span> Activity Log</a>
         <a class="nav-link approval-nav-link" href="#approvals" data-open-approvals><span>✓</span> Approval Center <i id="approval-nav-count">0</i></a>
         <a class="nav-link" href="#audit-log"><span>▤</span> Audit Trail</a>
@@ -115,6 +115,7 @@
           <label class="privacy-setting"><span><b>Conversation history context</b><small>Send recent messages for continuity. When off, only your latest message is sent to the AI provider.</small></span><input type="checkbox" name="conversationHistoryContextEnabled"></label>
           <label class="privacy-setting"><span><b>Google Workspace read access</b><small>Permit read-only Gmail and Calendar access for briefings and analysis. Turning off blocks reads and new OAuth connections; it does not revoke an existing Google grant.</small></span><input type="checkbox" name="googleWorkspaceReadAccessEnabled"></label>
           <label class="privacy-setting"><span><b>Voice input & output</b><small>Allow microphone voice mode and server speech synthesis. Browser microphone permission remains separately controlled by your browser.</small></span><input type="checkbox" name="voiceFeaturesEnabled"></label>
+          <label class="privacy-setting"><span><b>Computer Vision & image analysis</b><small>Allow images you deliberately capture or select to be sent to Gemini. Off by default; ULTRON does not store image data.</small></span><input type="checkbox" name="computerVisionEnabled"></label>
           <label class="privacy-setting"><span><b>Personal data export</b><small>Allow downloading an account data backup from this admin panel.</small></span><input type="checkbox" name="dataExportEnabled"></label>
           <div class="privacy-actions"><button class="primary-button" id="privacy-save" type="submit">SAVE PRIVACY SETTINGS</button><button class="secondary-button" id="privacy-export" type="button">DOWNLOAD MY DATA</button><button class="secondary-button" id="privacy-clear-chat" type="button">CLEAR CURRENT CHAT</button><span id="privacy-save-status" role="status" aria-live="polite">Sign in to load current settings.</span></div>
         </form>
