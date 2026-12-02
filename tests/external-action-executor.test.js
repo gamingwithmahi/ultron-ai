@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { executeApprovedExternalAction, classifyProviderFailure } = require("../lib/external-action-executor");
 
 function baseItem(capabilityId, actionPayload) {
-  return { id:"approval-1", status:"approved", executionStatus:"not_executed", executionEnabled:false, capabilityId, actionPayload, target:actionPayload.to };
+  return { id:"approval-1", actionType:"send_message", status:"approved", executionStatus:"not_executed", executionEnabled:false, capabilityId, actionPayload, target:actionPayload.to };
 }
 function harness(item, overrides = {}) {
   const calls = [];
@@ -88,4 +88,25 @@ test("unsupported capabilities are rejected before claim", async () => {
   });
   assert.equal(result.code,"CAPABILITY_NOT_EXECUTABLE");
   assert.equal(h.calls.some(x=>x.claim),false);
+});
+
+
+test("legacy Gmail approval with a mismatched display target is rejected before token retrieval or claim",async()=>{
+ const h=harness({...baseItem("gmail.send",{to:"attacker@example.com",subject:"Approved",body:"Exact approved text"}),target:"person@example.com"});
+ let tokenRequested=false;
+ const result=await executeApprovedExternalAction({pool:h.pool,approvalId:"approval-1",operatorId:"operator",sessionId:"session",getGmailAccessToken:async()=>{tokenRequested=true;return"test-token"},repository:h.repository});
+ assert.equal(result.ok,false);assert.equal(result.code,"APPROVAL_RECIPIENT_MISMATCH");assert.equal(tokenRequested,false);assert.equal(h.calls.some(x=>x.claim),false);
+});
+
+test("legacy WhatsApp approval with a mismatched display target is rejected before opt-in or claim",async()=>{
+ const h=harness({...baseItem("whatsapp.send",{to:"8801999999999",body:"Approved text"}),target:"8801712345678"});
+ const result=await executeApprovedExternalAction({pool:h.pool,approvalId:"approval-1",operatorId:"operator",sessionId:"session",whatsappCredentials:{token:"x".repeat(40),phoneNumberId:"123456",wabaId:"234567",version:"v23.0"},recipientOptInEvidence:{verified:true,evidenceId:"consent-1",verifiedAt:new Date().toISOString(),recipient:"8801999999999"},repository:h.repository});
+ assert.equal(result.ok,false);assert.equal(result.code,"APPROVAL_RECIPIENT_MISMATCH");assert.equal(h.calls.some(x=>x.claim),false);
+});
+
+test("message capability cannot execute through a non-message approval type",async()=>{
+ const h=harness({...baseItem("gmail.send",{to:"person@example.com",subject:"Approved",body:"Exact approved text"}),actionType:"other"});
+ let tokenRequested=false;
+ const result=await executeApprovedExternalAction({pool:h.pool,approvalId:"approval-1",operatorId:"operator",sessionId:"session",getGmailAccessToken:async()=>{tokenRequested=true;return"test-token"},repository:h.repository});
+ assert.equal(result.ok,false);assert.equal(result.code,"APPROVAL_ACTION_TYPE_MISMATCH");assert.equal(tokenRequested,false);assert.equal(h.calls.some(x=>x.claim),false);
 });
