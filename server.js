@@ -42,6 +42,7 @@ const readiness=require("./lib/readiness");
 const privacyPolicy=require("./lib/privacy-settings");
 const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
+const devicePairing=require("./lib/device-pairing");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
 const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings(),systemControl:systemControl.normalizeControlState()},writeQueue=Promise.resolve();
@@ -55,6 +56,7 @@ const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
 const agentRunLimiter=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Agent run limit reached. Try again later.",code:"AGENT_RUN_RATE_LIMITED"})});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
+const devicePairingLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Device pairing rate limit reached. Try again later.",code:"DEVICE_PAIRING_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
 async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
 function audit(event,detail){const head=store.audit[0];const previousHash=head&&head.version===1&&head.hash?head.hash:null;store.audit.unshift(auditLog.createAuditEvent({id:crypto.randomUUID(),event,detail,at:new Date().toISOString()},previousHash));store.audit=store.audit.slice(0,300)}
@@ -232,6 +234,72 @@ app.post("/api/integrations/google/:service/disconnect",auth,checkCsrf,async(q,r
  await pool.query("DELETE FROM ultron_google_connections WHERE service=$1",[service]);
  audit("integration.google.disconnected",service+" disconnected and local tokens deleted");await persist();
  r.json({ok:true});
+});
+
+// Device pairing registers a public key only. It does not issue an API token or enable device actions.
+app.post("/api/devices/pairing/challenges",auth,checkCsrf,devicePairingLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Secure device pairing requires PostgreSQL.",code:"DEVICE_PAIRING_REQUIRES_POSTGRES"});
+ const challenge=devicePairing.createPairingChallenge();
+ if(!challenge.ok)return r.status(400).json({error:challenge.error});
+ const id=crypto.randomUUID(),ownerId=String(store.admin&&store.admin.username||"");
+ if(!ownerId)return r.status(401).json({error:"Administrator session required."});
+ try{
+  await pool.query("DELETE FROM ultron_device_pairing_challenges WHERE expires_at<NOW()-INTERVAL '1 day' OR (consumed_at IS NOT NULL AND created_at<NOW()-INTERVAL '7 days')");
+  await pool.query("INSERT INTO ultron_device_pairing_challenges (id,challenge_hash,owner_id,expires_at) VALUES ($1,$2,$3,to_timestamp($4/1000.0))",[id,challenge.challengeHash,ownerId,challenge.expiresAt]);
+  audit("device_pairing.challenge_created","Short-lived Android device pairing challenge created");
+  await persist();
+  r.status(201).json({challengeId:id,challenge:challenge.challenge,expiresAt:new Date(challenge.expiresAt).toISOString(),algorithm:"ECDSA_P256_SHA256",apiAccessGranted:false});
+ }catch(error){r.status(503).json({error:"Unable to create a durable device pairing challenge."})}
+});
+app.post("/api/devices/pairing/complete",devicePairingLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Secure device pairing requires PostgreSQL.",code:"DEVICE_PAIRING_REQUIRES_POSTGRES"});
+ const body=q.body||{},challengeId=typeof body.challengeId==="string"?body.challengeId:"";
+ if(!/^[0-9a-f-]{36}$/i.test(challengeId))return r.status(400).json({error:"Invalid pairing request."});
+ const client=await pool.connect();
+ try{
+  await client.query("BEGIN");
+  const selected=await client.query("SELECT id,challenge_hash,owner_id,expires_at,attempts,consumed_at FROM ultron_device_pairing_challenges WHERE id=$1 FOR UPDATE",[challengeId]);
+  if(!selected.rowCount){await client.query("ROLLBACK");return r.status(404).json({error:"Pairing challenge not found or expired."})}
+  const row=selected.rows[0];
+  if(row.consumed_at||new Date(row.expires_at).getTime()<=Date.now()||Number(row.attempts)>=5){await client.query("ROLLBACK");return r.status(410).json({error:"Pairing challenge is no longer valid."})}
+  const suppliedHash=devicePairing.hashChallenge(body.challenge);
+  if(!suppliedHash||!equal(suppliedHash,row.challenge_hash)){
+   await client.query("UPDATE ultron_device_pairing_challenges SET attempts=attempts+1,consumed_at=CASE WHEN attempts+1>=5 THEN NOW() ELSE consumed_at END WHERE id=$1",[challengeId]);
+   await client.query("COMMIT");return r.status(403).json({error:"Pairing proof was rejected."});
+  }
+  const proof=devicePairing.verifyPairingProof({challenge:body.challenge,deviceId:body.deviceId,publicKeyDer:body.publicKeyDer,signature:body.signature,expiresAt:new Date(row.expires_at).getTime(),nowMs:Date.now()});
+  if(!proof.ok){
+   await client.query("UPDATE ultron_device_pairing_challenges SET attempts=attempts+1,consumed_at=CASE WHEN attempts+1>=5 THEN NOW() ELSE consumed_at END WHERE id=$1",[challengeId]);
+   await client.query("COMMIT");return r.status(403).json({error:"Pairing proof was rejected.",code:proof.reason});
+  }
+  const deviceName=typeof body.deviceName==="string"?body.deviceName.replace(/[\x00-\x1f\x7f]/g," ").replace(/\s+/g," ").trim().slice(0,64):"Android companion";
+  const consumed=await client.query("UPDATE ultron_device_pairing_challenges SET consumed_at=NOW() WHERE id=$1 AND consumed_at IS NULL RETURNING id",[challengeId]);
+  if(!consumed.rowCount)throw new Error("Pairing challenge was already consumed");
+  const inserted=await client.query("INSERT INTO ultron_devices (device_id,owner_id,public_key_der,public_key_fingerprint,device_name,status) VALUES ($1,$2,$3,$4,$5,'registered') ON CONFLICT DO NOTHING RETURNING device_id",[proof.deviceId,String(row.owner_id),body.publicKeyDer,proof.publicKeyFingerprint,deviceName||"Android companion"]);
+  if(!inserted.rowCount)throw new Error("Device identity already registered");
+  await client.query("COMMIT");
+  audit("device_pairing.device_registered","Android companion public key registered: "+proof.deviceId);
+  await persist();
+  r.status(201).json({paired:true,deviceId:proof.deviceId,fingerprint:proof.publicKeyFingerprint,status:"registered",apiAccessGranted:false,externalActionsEnabled:false});
+ }catch(error){
+  try{await client.query("ROLLBACK")}catch{}
+  r.status(409).json({error:"Device pairing could not be completed safely."});
+ }finally{client.release()}
+});
+app.get("/api/devices",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Device registry requires PostgreSQL."});
+ const ownerId=String(store.admin&&store.admin.username||"");
+ const result=await pool.query("SELECT device_id,device_name,public_key_fingerprint,status,created_at,last_seen_at,revoked_at FROM ultron_devices WHERE owner_id=$1 ORDER BY created_at DESC",[ownerId]);
+ r.set("Cache-Control","no-store");r.json({devices:result.rows,executionEnabled:false});
+});
+app.post("/api/devices/:id/revoke",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Device registry requires PostgreSQL."});
+ if(!/^[0-9a-f-]{36}$/i.test(String(q.params.id||"")))return r.status(400).json({error:"Invalid device ID."});
+ const ownerId=String(store.admin&&store.admin.username||"");
+ const result=await pool.query("UPDATE ultron_devices SET status='revoked',revoked_at=NOW() WHERE device_id=$1 AND owner_id=$2 AND status<>'revoked' RETURNING device_id",[q.params.id,ownerId]);
+ if(!result.rowCount)return r.status(404).json({error:"Active device not found."});
+ audit("device_pairing.device_revoked","Registered Android companion revoked: "+q.params.id);
+ await persist();r.json({revoked:true,deviceId:q.params.id,apiAccessGranted:false});
 });
 
 app.get("/api/health",async(_q,r)=>{let database="file";if(pool){try{await pool.query("SELECT 1");database="postgres"}catch{database="unavailable"}}const cpuTemperature=await telemetry.readCpuTemperature();const uptimeSeconds=Number(process.hrtime.bigint()-processStartedAt)/1e9;r.set("Cache-Control","no-store");r.status(database==="unavailable"?503:200).json({ok:database!=="unavailable",name:"ULTRON",status:database==="unavailable"?"degraded":"operational",database,uptimeSeconds,cpuTemperature,timestamp:new Date().toISOString(),integrations:{gmail:"not_connected",calendar:"not_connected",youtube:"not_connected",whatsapp:"not_connected",trading:"simulation_only"}})});
