@@ -149,40 +149,58 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Fail closed unless exactly one visible node resolves to an actionable target.
+     * The action is performed only after the entire bounded tree has been inspected.
+     */
     private fun performExactApprovedClick(root: AccessibilityNodeInfo, exactLabel: String): Boolean {
-        var clicked = false
+        if (!ScreenActionApprovalGate.isSafeLabel(exactLabel)) return false
+        var matchCount = 0
+        var candidate: AccessibilityNodeInfo? = null
+
         fun visit(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 20 || clicked) return
+            if (node == null || depth > 20) return
             val text = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
             val exactMatch = text.equals(exactLabel, ignoreCase = true) ||
                 description.equals(exactLabel, ignoreCase = true)
-            if (exactMatch && ScreenActionApprovalGate.isSafeLabel(exactLabel)) {
+
+            if (exactMatch) {
                 var target: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
-                try {
-                    var levels = 0
-                    while (target != null && !target.isClickable && levels < 5) {
-                        val parent = target.parent
-                        target.recycle()
-                        target = parent
-                        levels++
-                    }
-                    if (target?.isClickable == true) {
-                        clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    }
-                } finally {
-                    target?.recycle()
+                var levels = 0
+                while (target != null && !target.isClickable && levels < 5) {
+                    val parent = target.parent
+                    target.recycle()
+                    target = parent
+                    levels++
                 }
-                if (clicked) return
+                if (target?.isClickable == true) {
+                    matchCount++
+                    if (matchCount == 1) {
+                        candidate = target
+                        target = null
+                    }
+                }
+                target?.recycle()
             }
+
             for (index in 0 until minOf(node.childCount, 100)) {
-                if (clicked) break
                 val child = node.getChild(index) ?: continue
-                try { visit(child, depth + 1) } finally { child.recycle() }
+                try {
+                    visit(child, depth + 1)
+                } finally {
+                    child.recycle()
+                }
             }
         }
-        visit(root, 0)
-        return clicked
+
+        try {
+            visit(root, 0)
+            if (!ScreenActionApprovalGate.isUniqueMatchCount(matchCount)) return false
+            return candidate?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        } finally {
+            candidate?.recycle()
+        }
     }
 
     override fun onInterrupt() {

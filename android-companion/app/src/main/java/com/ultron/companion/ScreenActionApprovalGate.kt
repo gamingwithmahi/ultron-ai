@@ -21,6 +21,8 @@ object ScreenActionApprovalGate {
         "কিনুন", "লগইন", "পাসওয়ার্ড", "অনুমতি", "প্রকাশ"
     )
 
+    fun isUniqueMatchCount(matchCount: Int): Boolean = matchCount == 1
+
     fun isSafeLabel(label: String): Boolean {
         val normalized = label.trim().lowercase(Locale.ROOT)
         if (normalized.length !in 1..80) return false
