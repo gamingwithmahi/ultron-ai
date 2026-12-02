@@ -9,7 +9,7 @@ async function api(url,options={}){const headers={Accept:"application/json",...(
 async function refreshCsrf(){const b=await api("/api/auth/bootstrap");csrfToken=b.csrfToken;return b}
 function setAuthScreen(show){$("auth-screen").classList.toggle("visible",show);$("logout-btn").hidden=show}
 function showAuthMode(configured){authMode=configured?"login":"setup";$("auth-eyebrow").textContent=configured?"IDENTITY VERIFICATION":"FIRST-TIME INITIALIZATION";$("auth-title").innerHTML=configured?"Operator <span>Access</span>":"Initialize <span>ULTRON</span>";$("auth-description").textContent=configured?"Sign in to access your private command center.":"Create the first administrator. Your one-time setup key comes from the server environment."; $("setup-key-label").hidden=configured;$("auth-password").autocomplete=configured?"current-password":"new-password";$("auth-submit").textContent=configured?"SECURE SIGN IN →":"CREATE ADMINISTRATOR →";$("auth-error").textContent="";setAuthScreen(true)}
-async function initializeAuth(){try{const b=await refreshCsrf();const me=await api("/api/auth/me");if(me.authenticated){currentUser=me.user;setAuthScreen(false);await refreshCsrf();$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}else showAuthMode(b.configured)}catch(e){showAuthMode(true);$("auth-error").textContent="API CONNECTION ERROR: "+e.message}}
+async function initializeAuth(){try{const b=await refreshCsrf();const me=await api("/api/auth/me");if(me.authenticated){currentUser=me.user;setAuthScreen(false);await refreshCsrf();$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadAgentRunHistory();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}else showAuthMode(b.configured)}catch(e){showAuthMode(true);$("auth-error").textContent="API CONNECTION ERROR: "+e.message}}
 $("auth-form").addEventListener("submit",async event=>{event.preventDefault();const form=new FormData(event.currentTarget);const payload={username:form.get("username"),password:form.get("password")};if(authMode==="setup")payload.setupKey=form.get("setupKey");$("auth-submit").disabled=true;$("auth-error").textContent="VERIFYING CREDENTIALS…";try{await api(authMode==="setup"?"/api/auth/setup":"/api/auth/login",{method:"POST",body:JSON.stringify(payload)});await refreshCsrf();const me=await api("/api/auth/me");currentUser=me.user;setAuthScreen(false);$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;toast("SECURE SESSION ESTABLISHED");loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadGoogleIntegrations();loadBriefing();loadIntelligence();loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}catch(e){$("auth-error").textContent=e.message}finally{$("auth-submit").disabled=false}});
 $("logout-btn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});currentUser=null;await refreshCsrf();showAuthMode(true);toast("SESSION TERMINATED")}catch(e){toast(e.message)}});
 $("password-change-form").addEventListener("submit",async event=>{event.preventDefault();const form=event.currentTarget,button=$("password-change-submit"),error=$("password-change-error");const payload={currentPassword:form.elements.currentPassword.value,newPassword:form.elements.newPassword.value,confirmPassword:form.elements.confirmPassword.value};error.textContent="";if(payload.newPassword!==payload.confirmPassword){error.textContent="New password confirmation does not match.";return}button.disabled=true;button.textContent="UPDATING CREDENTIALS…";try{const result=await api("/api/auth/password",{method:"POST",body:JSON.stringify(payload)});form.reset();await refreshCsrf();toast(result.message||"PASSWORD UPDATED");loadSecurityCenter();loadAudit()}catch(e){error.textContent=e.message}finally{button.disabled=false;button.textContent="UPDATE PASSWORD & REVOKE SESSIONS"}});
@@ -550,23 +550,45 @@ $("proactivity-settings-form")?.addEventListener("submit",async event=>{
  const payload={enabled:form.elements.enabled.checked,cpuThresholdPercent:Number(form.elements.cpuThresholdPercent.value),heapThresholdPercent:Number(form.elements.heapThresholdPercent.value),databaseLatencyThresholdMs:Number(form.elements.databaseLatencyThresholdMs.value),cooldownMinutes:Number(form.elements.cooldownMinutes.value)};
  try{await api("/api/proactivity",{method:"PATCH",body:JSON.stringify(payload)});await loadProactivity();toast("PROACTIVE MONITOR SETTINGS SAVED")}catch(error){toast(error.message)}
 });
-let currentAgentGoal="";
+let currentAgentGoal="",activeAgentPoll=null;
+function renderAgentRun(run){
+ const root=$("agent-run-output");
+ if(run.status==="queued"||run.status==="running"){root.textContent="AGENT RUN "+run.status.toUpperCase()+" · "+run.id+"\nThe durable worker is processing this task. You can leave this page; the result is stored in PostgreSQL.";return}
+ if(run.status==="failed"){root.textContent="AGENT RUN FAILED · "+(run.last_error||"The worker could not complete this run.")+"\nSubmit a new run after checking provider configuration.";return}
+ const result=run.result;
+ if(!result){root.textContent="Agent job completed without a report. Check the job record.";return}
+ const reports=(result.agents||[]).map(agent=>agent.name+" · "+agent.status.toUpperCase()+"\n"+(agent.result||agent.error||"No report")).join("\n\n");
+ root.textContent="RUN "+result.id+" · "+result.status.toUpperCase()+"\n\n"+reports+"\n\nCOORDINATOR · "+result.coordinator.status.toUpperCase()+"\n"+result.coordinator.result+"\n\nSAFETY: NO TOOLS · NO CODE CHANGES · NO EXTERNAL ACTIONS";
+}
+async function pollAgentRun(id,attempt=0){
+ if(activeAgentPoll!==id)return;
+ try{const data=await api("/api/agents/runs/"+encodeURIComponent(id));renderAgentRun(data.run);if(data.run.status==="queued"||data.run.status==="running"){if(attempt<120)setTimeout(()=>pollAgentRun(id,attempt+1),3000);else $("agent-run-output").textContent+="\nStill running; refresh Agent Run History to check later."}else{activeAgentPoll=null;loadAgentRunHistory()}}
+ catch(error){activeAgentPoll=null;$("agent-run-output").textContent="Unable to retrieve Agent Run status: "+error.message}
+}
+async function loadAgentRunHistory(){
+ const root=$("agent-run-history");if(!root)return;
+ try{const data=await api("/api/agents/runs?limit=5");const runs=data.runs||[];
+ root.innerHTML=runs.length?runs.map(run=>'<article class="job-row"><div class="job-main"><b>AGENT SPECIALIST RUN</b><small>'+escapeHtml(prettyTime(run.created_at))+' · '+escapeHtml(run.id)+'</small></div><span class="job-status '+escapeHtml(run.status)+'">'+escapeHtml(run.status.toUpperCase())+'</span></article>').join(""):'<div class="empty-state">No Agent runs yet.</div>';
+ const active=runs.find(run=>run.status==="queued"||run.status==="running");if(active&&activeAgentPoll!==active.id){activeAgentPoll=active.id;pollAgentRun(active.id)}
+ }catch(error){root.textContent="Agent run history unavailable: "+error.message}
+}
 $("agent-plan-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,root=$("agent-plan-result"),runButton=$("agent-run-btn");
- currentAgentGoal=form.elements.goal.value.trim();runButton.disabled=true;$("agent-run-output").textContent="Create a plan, then run the specialist analysis.";
+ currentAgentGoal=form.elements.goal.value.trim();runButton.disabled=true;$("agent-run-output").textContent="Create a plan, then queue the durable specialist analysis.";
  root.textContent="BUILDING SPECIALIST WORK PLAN…";
  try{const data=await api("/api/agents/plan",{method:"POST",body:JSON.stringify({goal:currentAgentGoal,maxSteps:4})}),plan=data.plan;
- root.textContent=plan.steps.map((step,index)=>(index+1)+". "+step.title+" — "+step.agent.toUpperCase()+"\nOutput: "+step.output+"\nDepends on: "+(step.dependsOn.join(", ")||"None")).join("\n\n")+"\n\nSTATUS: PLAN READY · AI RUN AVAILABLE";
+ root.textContent=plan.steps.map((step,index)=>(index+1)+". "+step.title+" — "+step.agent.toUpperCase()+"\nOutput: "+step.output+"\nDepends on: "+(step.dependsOn.join(", ")||"None")).join("\n\n")+"\n\nSTATUS: PLAN READY · DURABLE AI RUN AVAILABLE";
  runButton.disabled=false;
  }catch(error){currentAgentGoal="";root.textContent="PLAN CREATION FAILED · "+error.message}
 });
 $("agent-run-btn")?.addEventListener("click",async()=>{
  const button=$("agent-run-btn"),root=$("agent-run-output");if(!currentAgentGoal)return;
- button.disabled=true;root.textContent="RUNNING RESEARCH + CODING + SECURITY AGENTS IN PARALLEL…";
+ button.disabled=true;root.textContent="QUEUEING DURABLE RESEARCH + CODING + SECURITY ANALYSIS…";
  try{
-  const data=await api("/api/agents/run",{method:"POST",body:JSON.stringify({goal:currentAgentGoal})}),run=data.run;
-  const reports=run.agents.map(agent=>agent.name+" · "+agent.status.toUpperCase()+"\n"+(agent.result||agent.error||"No report")).join("\n\n");
-  root.textContent="RUN "+run.id+" · "+run.status.toUpperCase()+"\n\n"+reports+"\n\nCOORDINATOR · "+run.coordinator.status.toUpperCase()+"\n"+run.coordinator.result+"\n\nSAFETY: NO TOOLS · NO CODE CHANGES · NO EXTERNAL ACTIONS";
- }catch(error){root.textContent="AGENT RUN FAILED · "+error.message}
+  const key=crypto.randomUUID?crypto.randomUUID():("ultron-"+Date.now()+"-"+Math.random().toString(36).slice(2,18));
+  const data=await api("/api/agents/run",{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({goal:currentAgentGoal})});
+  activeAgentPoll=data.job.id;root.textContent="AGENT JOB QUEUED · "+data.job.id+"\nULTRON worker will run the specialist agents in the background.";
+  loadAgentRunHistory();pollAgentRun(data.job.id);
+ }catch(error){root.textContent="AGENT JOB QUEUE FAILED · "+error.message}
  finally{button.disabled=false}
 });

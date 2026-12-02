@@ -182,10 +182,11 @@
    <button class="primary-button" type="submit">CREATE MULTI-AGENT PLAN</button>
    <button class="secondary-button" id="agent-run-btn" type="button" disabled>RUN SPECIALIST AGENTS</button>
    <div id="agent-plan-result" class="executive-decision" aria-live="polite">Research, coding, security and coordinator roles will prepare a proposal. No agents execute external actions.</div>
-   <div id="agent-run-output" class="executive-decision" aria-live="polite">Create a plan first, then run the AI specialist analysis. Results are not saved as long-term memory.</div>
+   <div id="agent-run-output" class="executive-decision" aria-live="polite">Create a plan first, then queue the durable AI specialist analysis. Results are stored in PostgreSQL for this operator session.</div>
+   <div id="agent-run-history" class="job-list" aria-live="polite"><div class="empty-state">Recent Agent runs will appear here.</div></div>
   </form>
  </div>
- <small class="workspace-note">Proactive alerts currently monitor ULTRON server CPU, Node.js heap and configured database health only. No microphone, camera, location or third-party sensor is monitored. Agent delegation runs internal AI analysis only. Agents cannot execute code or external actions; provider usage may incur charges according to your Gemini or OpenAI account.</small>
+ <small class="workspace-note">Proactive alerts currently monitor ULTRON server CPU, Node.js heap and configured database health only. No microphone, camera, location or third-party sensor is monitored. Agent runs are processed by the PostgreSQL background worker. Results are retained in the job queue. Agents cannot execute code or external actions; provider usage may incur charges according to your selected AI account.</small>
 </section>
 <section class="panel executive-brain" id="executive-brain">
  <div class="panel-head"><div><span class="eyebrow">CENTRAL INTELLIGENCE & GOVERNANCE</span><h2>ULTRON <span>Executive Brain</span></h2></div><button class="secondary-button compact-button" id="executive-brain-refresh" type="button">↻ REFRESH BRAIN</button></div>

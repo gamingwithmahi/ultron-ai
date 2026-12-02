@@ -456,3 +456,16 @@ test("multi-agent run endpoint is authenticated, CSRF protected, rate limited, a
  assert.ok(client.includes('api("/api/agents/run"'));
  assert.ok(server.includes("multiAgentRuntime.runMultiAgentTask"));
 });
+
+test("durable Agent runs use authenticated owner-scoped PostgreSQL jobs and idempotency",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),worker=fs.readFileSync(require.resolve("../lib/job-worker.js"),"utf8"),queue=fs.readFileSync(require.resolve("../lib/agent-job-queue.js"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");
+ assert.ok(server.includes('app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter'));
+ assert.ok(server.includes('app.get("/api/agents/runs/:id",auth'));
+ assert.ok(server.includes("agentJobQueue.enqueueAgentRun"));
+ assert.ok(worker.includes('"agent.multi_run"'));
+ assert.ok(worker.includes("multiAgentRuntime.runMultiAgentTask"));
+ assert.ok(queue.includes("ultron_idempotency_keys"));
+ assert.ok(queue.includes("payload->>'ownerSessionHash'"));
+ assert.ok(client.includes('api("/api/agents/runs/"+encodeURIComponent(id))'));
+ assert.ok(client.includes('"Idempotency-Key":key'));
+});

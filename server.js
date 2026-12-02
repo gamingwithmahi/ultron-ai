@@ -2,6 +2,7 @@ require("dotenv").config();
 const express=require("express"),helmet=require("helmet"),rateLimit=require("express-rate-limit"),path=require("path"),fs=require("fs"),crypto=require("crypto");
 const {generateAssistantReply}=require("./lib/ai-provider");
 const multiAgentRuntime=require("./lib/multi-agent-runtime");
+const agentJobQueue=require("./lib/agent-job-queue");
 const visionProvider=require("./lib/vision-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
@@ -259,20 +260,35 @@ app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
 });
 
 
+app.get("/api/agents/runs",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Durable Agent Runs require PostgreSQL.",code:"AGENT_RUNS_REQUIRE_POSTGRES"});
+ const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const runs=await agentJobQueue.listAgentRuns(pool,{ownerSessionHash,limit:q.query.limit});
+ r.set("Cache-Control","no-store");r.json({runs});
+});
+app.get("/api/agents/runs/:id",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Durable Agent Runs require PostgreSQL.",code:"AGENT_RUNS_REQUIRE_POSTGRES"});
+ const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const run=await agentJobQueue.getAgentRun(pool,{id:q.params.id,ownerSessionHash});
+ if(!run)return r.status(404).json({error:"Agent run not found."});
+ r.set("Cache-Control","no-store");r.json({run});
+});
 app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter,async(q,r)=>{
  const validated=multiAgentRuntime.validateGoal(q.body&&q.body.goal);
  if(!validated.ok)return r.status(400).json({error:validated.error,code:"AGENT_GOAL_INVALID"});
  const selectedProvider=String(process.env.AI_PROVIDER||(process.env.GEMINI_API_KEY?"gemini":"openai")).toLowerCase();
  const providerConfigured=selectedProvider==="gemini"?!!process.env.GEMINI_API_KEY:selectedProvider==="openai"?!!process.env.OPENAI_API_KEY:false;
- if(!providerConfigured)return r.status(503).json({error:"The selected AI provider is not configured. Add its API key privately in Render Environment or correct AI_PROVIDER.",code:"AGENT_PROVIDER_NOT_CONFIGURED"});
+ if(!providerConfigured)return r.status(503).json({error:"The selected AI provider is not configured. Add its key privately in Render Environment.",code:"AGENT_PROVIDER_NOT_CONFIGURED"});
+ if(!pool)return r.status(503).json({error:"Durable Agent Runs require PostgreSQL. No in-memory fallback is used.",code:"AGENT_RUNS_REQUIRE_POSTGRES"});
+ const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
  try{
-  const result=await multiAgentRuntime.runMultiAgentTask({goal:validated.goal,generateReply:generateAssistantReply});
-  if(result.error)return r.status(502).json({error:result.error,agents:result.agents||[],code:"AGENT_RUN_FAILED"});
-  audit("agents.run_completed","Internal specialist analysis "+result.status+" ("+result.id+")");
-  r.set("Cache-Control","no-store");r.json({run:result});
+  const queued=await agentJobQueue.enqueueAgentRun(pool,{goal:validated.goal,ownerSessionHash,idempotencyKey:q.get("Idempotency-Key")});
+  if(!queued.ok)return r.status(queued.status).json({error:queued.error,code:queued.status===409?"AGENT_IDEMPOTENCY_CONFLICT":"AGENT_QUEUE_REJECTED"});
+  if(!queued.replayed){audit("agents.run_queued","Durable internal Agent run queued ("+queued.job.id+")");notify("agent_job","Specialist analysis queued","ULTRON will process this internal analysis in the background.");await persist()}
+  r.set("Cache-Control","no-store");r.status(queued.replayed?200:202).json({job:queued.job,replayed:queued.replayed===true,executionEnabled:false,externalActionsEnabled:false});
  }catch(error){
-  console.warn(JSON.stringify({event:"ultron_agent_run_failure",category:"internal_provider_error"}));
-  r.status(502).json({error:"Specialist analysis could not be completed. Check the AI provider and retry.",code:"AGENT_RUN_FAILED"});
+  console.warn(JSON.stringify({event:"ultron_agent_queue_failure",category:"database_queue_error"}));
+  r.status(503).json({error:"The Agent task could not be queued. Please retry with a new request key.",code:"AGENT_QUEUE_UNAVAILABLE"});
  }
 });
 
