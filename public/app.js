@@ -25,7 +25,7 @@ function captureVoiceTranscriptFragment(){
   const binary=atob(base64+"=".repeat((4-base64.length%4)%4));
   const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
   const payload=JSON.parse(new TextDecoder().decode(bytes));
-  if(payload.version!==1||typeof payload.transcript!=="string"||!payload.transcript.trim()||payload.transcript.length>2000||!["bn","en"].includes(payload.language))throw new Error("Voice transcript failed validation");
+  if(payload.version!==1||typeof payload.transcript!=="string"||!payload.transcript.trim()||payload.transcript.length>2000||/[\\u0000-\\u001f\\u007f]/.test(payload.transcript)||!["bn","en"].includes(payload.language))throw new Error("Voice transcript failed validation");
   pendingVoiceTranscript={transcript:payload.transcript,language:payload.language,capturedAt:Number(payload.capturedAt)||0};
  }catch{pendingVoiceTranscript=null;toast("Voice transcript could not be imported safely.");}
  finally{history.replaceState(null,"",window.location.pathname+window.location.search+"#assistant-chat");}

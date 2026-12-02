@@ -14,7 +14,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -356,7 +355,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun confirmGeminiDraft() {
         val text = recognizedTranscript.trim()
-        if (text.isBlank() || text.length > MAX_TRANSCRIPT_CHARS) {
+        if (!VoiceHandoffPolicy.isValidTranscript(text)) {
             status.text = "No valid recognized transcript is available to share."
             return
         }
@@ -379,7 +378,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             payload.toByteArray(Charsets.UTF_8),
             Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
         )
-        if (encoded.length > 5000) {
+        if (encoded.length > MAX_ENCODED_TRANSCRIPT_CHARS) {
             status.text = "Transcript is too large to share safely."
             return
         }
@@ -429,7 +428,6 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(statusCode: Int) {
         ttsReady = statusCode == TextToSpeech.SUCCESS
         if (!ttsReady && ::status.isInitialized) status.text = "Text-to-Speech is unavailable on this device."
-        if (ttsReady && ::voiceButton.isInitialized) updateVoiceLabel()
         if (ttsReady && ::voiceButton.isInitialized) updateVoiceLabel()
     }
 
@@ -503,7 +501,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         private const val STATE_LANGUAGE = "voice_language"
         private const val VOICE_PREFS = "ultron_voice_preferences"
         private const val VOICE_PREF_NAME = "selected_offline_voice"
-        private const val MAX_TRANSCRIPT_CHARS = 2000
+        private const val MAX_TRANSCRIPT_CHARS = VoiceHandoffPolicy.MAX_TRANSCRIPT_CHARS
+        private const val MAX_ENCODED_TRANSCRIPT_CHARS = 5000
         private const val LANG_BENGALI = "bn"
         private const val LANG_ENGLISH = "en"
     }
