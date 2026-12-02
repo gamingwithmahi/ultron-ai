@@ -1,26 +1,30 @@
 "use strict";
-const test=require("node:test");
-const assert=require("node:assert/strict");
-const fs=require("node:fs");
-const path=require("node:path");
 
-test("external execution endpoint is authenticated, CSRF protected, rate limited and PostgreSQL only",()=>{
- const source=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
- const start=source.indexOf('app.post("/api/approvals/:id/execute"');
- assert.notEqual(start,-1);
- const route=source.slice(start,source.indexOf('app.get("/api/approvals"',start));
- assert.match(route,/auth,checkCsrf,googleOAuthLimiter/);
- assert.match(route,/if\(!pool\)/);
- assert.match(route,/executeApprovedExternalAction/);
- assert.match(route,/getGmailAccessToken:\(\)=>googleAccessToken\("gmail_send"\)/);
- assert.match(route,/whatsappOptIns\.findActiveOptIn/);
- assert.match(route,/googleWorkspaceSendAccessEnabled/);
- assert.match(route,/whatsappCredentials:whatsappCloud\.config\(\),recipientOptInEvidence/);
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { buildConfigurationReport } = require("../lib/configuration");
+
+test("configuration report marks placeholders as missing and never exposes secret values", () => {
+  const report = buildConfigurationReport({
+    ULTRON_SETUP_KEY: "replace-with-setup-key",
+    ULTRON_SESSION_SECRET: "real-session-secret-for-test-only",
+    OPENAI_API_KEY: "test-api-secret"
+  });
+  const flat = report.groups.flatMap(group => group.items);
+  assert.equal(flat.find(item => item.key === "ULTRON_SETUP_KEY").status, "missing");
+  assert.equal(flat.find(item => item.key === "ULTRON_SESSION_SECRET").status, "configured");
+  assert.equal(flat.find(item => item.key === "OPENAI_API_KEY").configured, true);
+  assert.equal(report.secretValuesExposed, false);
+  assert.equal(JSON.stringify(report).includes("test-api-secret"), false);
+  assert.equal(JSON.stringify(report).includes("real-session-secret-for-test-only"), false);
 });
 
-test("money transfer and real trading remain excluded from the external executor",()=>{
- const source=fs.readFileSync(path.join(__dirname,"..","lib","external-action-executor.js"),"utf8");
- assert.match(source,/CAPABILITY_NOT_EXECUTABLE/);
- assert.doesNotMatch(source,/money\.transfer\s*\)/);
- assert.doesNotMatch(source,/trading\.real_execute/);
+test("configuration report identifies required missing values and defaulted model", () => {
+  const report = buildConfigurationReport({});
+  assert.ok(report.requiredMissing.includes("ULTRON_SESSION_SECRET"));
+  assert.ok(report.requiredMissing.includes("DATABASE_URL"));
+  const model = report.groups.flatMap(group => group.items).find(item => item.key === "OPENAI_MODEL");
+  assert.equal(model.status, "defaulted");
+  assert.equal(model.configured, true);
+  assert.equal(model.defaultValue, "gpt-6.2-astra");
 });

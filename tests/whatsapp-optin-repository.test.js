@@ -13,6 +13,7 @@ test("recipient fingerprint is deterministic and does not reveal the phone numbe
  assert.equal(hash.length,64);
  assert.throws(()=>repo.hashRecipient("8801712345678","weak"),/persistent server-side/);
  assert.equal(hash.includes("8801712345678"),false);
+ assert.notEqual(hash,repo.hashRecipient("8801712345678","different-secret-key-0123456789abcdef"));
 });
 test("active opt-in lookup is owner-session and exact-recipient bound",async()=>{
  let params;

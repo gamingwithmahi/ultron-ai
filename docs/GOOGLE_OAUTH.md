@@ -20,11 +20,17 @@ The application derives a 256-bit AES key from this secret using SHA-256. Render
 7. For metadata-only access, use `gmail.metadata`. For the separate sending connection, use only `gmail.send`. Keep Calendar at `calendar.readonly`. Never request `gmail.readonly` or `mail.google.com`.
 8. Keep the client secret private and add all four values to the ULTRON Render service environment.
 
+## Gmail Send connection
+- Enable **Gmail Send connection permission** separately in ULTRON Privacy Controls.
+- In the Google Integrations panel, connect the separate **Gmail · SEND** connector. Its OAuth flow requests `gmail.send` only; it does not grant Gmail read or modify access.
+- Use **VERIFY SEND SCOPE** to check the stored credential with Google's token-info endpoint. This does not send a message and does not unlock sending by itself.
+- To send, create a `gmail.send` approval request, review and approve it, then use the separate Send confirmation control in Approval Center.
+
 ## Security model
 - Separate consent flows request Gmail metadata-only (`gmail.metadata`) or Calendar read-only (`calendar.readonly`) scope. Gmail message bodies and snippets are not fetched or exposed.
 - OAuth state is random, one-time, short-lived, and checked against an HttpOnly SameSite=Lax cookie and PostgreSQL record.
 - Access and refresh tokens are encrypted with AES-256-GCM before storage.
-- Disconnect revokes the Google token and deletes the encrypted token record. Existing Gmail connections using the older, broader `gmail.readonly` permission must be disconnected and their ULTRON access revoked from Google Account security settings before reconnecting.
-- Gmail has a bounded plain-text MIME sender helper with recipient and header validation. It is not wired to a public send endpoint: the existing Approval Center records approval but does not authorize execution. An atomic exact-message approval executor with one-time consumption and replay protection is still required before live sending can be enabled.
+- Disconnect supports Gmail metadata, Gmail Send and Calendar; it attempts provider revocation and deletes the encrypted token record. Existing Gmail connections using the older, broader `gmail.readonly` permission must be disconnected and their ULTRON access revoked from Google Account security settings before reconnecting.
+- Gmail has a bounded plain-text MIME sender helper with recipient and header validation. It is wired only through the authenticated Approval Center execution endpoint. A request must be approved, then the operator must press the separate Send button and confirm the exact recipient and content. The executor atomically claims the approval, binds the exact payload digest, records provider outcome and refuses automatic retries after uncertain provider results. The dedicated Gmail Send privacy permission must also be enabled.
 - Calendar remains read-only; Gmail modification/deletion is not enabled.
 - OAuth requires PostgreSQL. Without it, the integration stays disabled.
