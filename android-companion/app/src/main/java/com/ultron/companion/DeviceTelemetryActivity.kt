@@ -1,14 +1,19 @@
 package com.ultron.companion
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
+import android.os.PowerManager
 import android.os.StatFs
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -18,8 +23,8 @@ import android.widget.TextView
 import java.util.Locale
 
 /**
- * Read-only local device health view. Uses public Android APIs and requests no new permissions.
- * It deliberately avoids IMEI, serial, contacts, location, installed-app inventories and network telemetry.
+ * Read-only local device health and permission diagnostics. No identifiers, network probes,
+ * installed-app inventory, location, contacts or telemetry upload.
  */
 class DeviceTelemetryActivity : Activity() {
     private lateinit var report: TextView
@@ -47,12 +52,26 @@ class DeviceTelemetryActivity : Activity() {
             setPadding(0, dp(20), 0, dp(20))
             gravity = Gravity.START
         }
-        content.addView(report, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        content.addView(report, match())
         content.addView(Button(this).apply {
-            text = "REFRESH DEVICE HEALTH"
+            text = "REFRESH DEVICE HEALTH & PERMISSIONS"
             setOnClickListener { refreshReport() }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "OPEN APP PERMISSION SETTINGS"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:$packageName")
+                })
+            }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "OPEN ACCESSIBILITY SETTINGS"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "OPEN NOTIFICATION ACCESS SETTINGS"
+            setOnClickListener { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
         }, match())
         content.addView(Button(this).apply {
             text = "CLOSE"
@@ -60,6 +79,11 @@ class DeviceTelemetryActivity : Activity() {
         }, match())
         setContentView(ScrollView(this).apply { addView(content) })
         refreshReport()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::report.isInitialized) refreshReport()
     }
 
     private fun refreshReport() {
@@ -74,10 +98,12 @@ class DeviceTelemetryActivity : Activity() {
         val memory = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         val stat = StatFs(filesDir.absolutePath)
-        val volumeAvailable = stat.availableBytes
-        val volumeTotal = stat.totalBytes
         val appDataUsed = directoryBytes(filesDir) + directoryBytes(cacheDir)
         val uptime = SystemClock.elapsedRealtime()
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        val batteryOptimizationIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            power.isIgnoringBatteryOptimizations(packageName)
+        } else true
 
         report.text = buildString {
             appendLine("BATTERY")
@@ -91,16 +117,39 @@ class DeviceTelemetryActivity : Activity() {
             appendLine()
             appendLine("ULTRON APP STORAGE")
             appendLine("App files + cache: ${formatBytes(appDataUsed)}")
-            appendLine("Private data volume free: ${formatBytes(volumeAvailable)}")
-            appendLine("Private data volume total: ${formatBytes(volumeTotal)}")
+            appendLine("Private data volume free: ${formatBytes(stat.availableBytes)}")
+            appendLine("Private data volume total: ${formatBytes(stat.totalBytes)}")
+            appendLine()
+            appendLine("PERMISSION & SERVICE READINESS")
+            appendLine("Microphone: ${runtimePermission(Manifest.permission.RECORD_AUDIO)}")
+            appendLine("Notifications: ${if (Build.VERSION.SDK_INT >= 33) runtimePermission(Manifest.permission.POST_NOTIFICATIONS) else "Not required by this Android version"}")
+            appendLine("Phone call permission: ${runtimePermission(Manifest.permission.CALL_PHONE)}")
+            appendLine("Overlay permission: ${if (Settings.canDrawOverlays(this@DeviceTelemetryActivity)) "Granted" else "Not granted"}")
+            appendLine("Accessibility service: ${if (isServiceEnabled("com.ultron.companion.ScreenAssistAccessibilityService")) "Enabled" else "Not enabled"}")
+            appendLine("Notification listener: ${if (isNotificationListenerEnabled()) "Enabled" else "Not enabled"}")
+            appendLine("Battery optimization exemption: ${if (batteryOptimizationIgnored) "Exempt" else "Standard battery optimization"}")
+            appendLine("On-device speech recognition: ${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this@DeviceTelemetryActivity)) "Available" else "Unavailable"}")
             appendLine()
             appendLine("RUNTIME")
             appendLine("Android API: ${Build.VERSION.SDK_INT}")
             appendLine("Device uptime: ${formatDuration(uptime)}")
             appendLine("Last refreshed: ${android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", System.currentTimeMillis())}")
             appendLine()
-            append("Privacy: metrics stay on this screen. No device identifiers, location, installed-app list or cloud telemetry are collected.")
+            append("Privacy: values are read locally for this screen only. ULTRON does not transmit this report or collect device identifiers.")
         }
+    }
+
+    private fun runtimePermission(permission: String): String =
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) "Granted" else "Not granted"
+
+    private fun isServiceEnabled(className: String): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled.split(':').any { it.equals("$packageName/$className", ignoreCase = true) }
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.split(':').any { it.contains(packageName, ignoreCase = true) }
     }
 
     private fun directoryBytes(directory: java.io.File): Long =
@@ -111,10 +160,7 @@ class DeviceTelemetryActivity : Activity() {
         val units = arrayOf("B", "KB", "MB", "GB", "TB")
         var amount = value.toDouble()
         var index = 0
-        while (amount >= 1024.0 && index < units.lastIndex) {
-            amount /= 1024.0
-            index++
-        }
+        while (amount >= 1024.0 && index < units.lastIndex) { amount /= 1024.0; index++ }
         return String.format(Locale.US, "%.1f %s", amount, units[index])
     }
 
@@ -127,7 +173,5 @@ class DeviceTelemetryActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-    private fun match() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-    )
+    private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 }
