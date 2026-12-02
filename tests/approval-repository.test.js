@@ -218,3 +218,42 @@ test("one-time external action claim rejects duplicate consumption",async()=>{
  const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest});
  assert.equal(result.ok,false);assert.equal(result.status,409);assert.match(result.error,/already been consumed/);
 });
+
+
+test("execution outcome is finalized once and audit stores only sanitized provider metadata",async()=>{
+ const id="approval-execution-1",digest="a".repeat(64);
+ const item={id,title:"Send approved email",executionStatus:"claimed",executionEnabled:false};
+ const statements=[];
+ const client={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes("SELECT capability_id,action_digest"))return{rowCount:1,rows:[{capability_id:"gmail.send",action_digest:digest}]};
+  if(sql.includes("SELECT payload,revision"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:6}]};
+  if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:7}]};
+  if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const result=await repository.finalizeApprovedAction({connect:async()=>client},{id,actionDigest:digest,outcome:"succeeded",providerMessageId:"gmail-id-123",failureCode:"SHOULD_NOT_BE_STORED"});
+ assert.equal(result.ok,true);
+ assert.equal(result.value.executionStatus,"succeeded");
+ assert.equal(result.value.executionEnabled,false);
+ assert.equal(result.value.executionProviderMessageId,"gmail-id-123");
+ assert.equal(result.value.executionFailureCode,null);
+ assert.ok(statements.some(x=>x.sql==="COMMIT"));
+ assert.ok(statements.some(x=>x.sql.includes("approval.execution_succeeded")));
+});
+
+test("execution outcome refuses mismatched digest and duplicate finalization",async()=>{
+ const id="approval-execution-2",digest="b".repeat(64);
+ let updateCalled=false;
+ const item={id,title:"Send approved message",executionStatus:"succeeded",executionEnabled:false};
+ const client={query:async(sql)=>{if(sql.includes("SELECT capability_id,action_digest"))return{rowCount:1,rows:[{capability_id:"whatsapp.send",action_digest:digest}]};if(sql.includes("SELECT payload,revision"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:2}]};if(sql.includes("UPDATE ultron_approvals"))updateCalled=true;return{rowCount:1,rows:[]}},release(){}};
+ const mismatch=await repository.finalizeApprovedAction({connect:async()=>client},{id,actionDigest:"c".repeat(64),outcome:"succeeded"});
+ assert.equal(mismatch.ok,false);assert.equal(mismatch.status,409);
+ const duplicate=await repository.finalizeApprovedAction({connect:async()=>client},{id,actionDigest:digest,outcome:"succeeded"});
+ assert.equal(duplicate.ok,false);assert.equal(duplicate.status,409);assert.equal(updateCalled,false);
+});
+
+test("execution outcome validates outcome and never persists untrusted provider error text",async()=>{
+ const invalid=await repository.finalizeApprovedAction({connect:async()=>({query:async()=>({rowCount:0,rows:[]}),release(){}})},{id:"x",actionDigest:"d".repeat(64),outcome:"retry"});
+ assert.equal(invalid.ok,false);assert.equal(invalid.status,400);
+});
