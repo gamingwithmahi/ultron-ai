@@ -133,3 +133,12 @@ See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabl
 - Recognized phrase: “Hey ULTRON” or “Hello ULTRON”. After detection, microphone capture stops and a normal notification invites the user to open ULTRON.
 - Wake detection does not execute commands or trigger external actions. User must open the app and approve the next action.
 - Not a dedicated low-power DSP wake-word engine. Continuous recognizer restart may increase battery use and is subject to Android/OEM restrictions. Stop the session when not needed.
+
+
+## Android Keystore device identity (pairing client foundation)
+- A user-opened Device Identity screen creates or loads a P-256 ECDSA signing key in Android Keystore; the private key is non-exportable by the app.
+- A random local UUID identifies this app installation. The public key is shown as SPKI DER base64url and its SHA-256 fingerprint is displayed.
+- The screen can sign a server-issued one-time challenge using the exact versioned canonical message expected by the backend. The generated proof can be copied as JSON after an explicit user action.
+- Pairing challenge values and generated proof are kept only in Activity memory; they are not written to app storage.
+- This is a local cryptographic client foundation only. No Internet permission, HTTP client, authenticated Android session, automatic challenge retrieval, or automatic proof submission is enabled. A proof does not grant API access.
+- Device identity and proof format unit tests are part of Android CI. Real Android Keystore behavior still requires physical-device validation.

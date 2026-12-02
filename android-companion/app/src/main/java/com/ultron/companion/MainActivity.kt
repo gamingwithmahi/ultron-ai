@@ -179,6 +179,7 @@ class MainActivity : Activity() {
             text = "DEVICE HEALTH & TELEMETRY"
             setOnClickListener { startActivity(Intent(this@MainActivity, DeviceTelemetryActivity::class.java)) }
         }, match())
+        content.addView(Button(this).apply { text = "SECURE DEVICE IDENTITY & PAIRING"; setOnClickListener { startActivity(Intent(this@MainActivity, DeviceIdentityActivity::class.java)) } }, match())
         content.addView(Button(this).apply { text = "FLOATING ASSISTANT BUBBLE"; setOnClickListener { toggleFloatingAssistant() } }, match())
         content.addView(actionButton(
             "APP PERMISSION SETTINGS",
