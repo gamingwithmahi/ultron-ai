@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ultron_accessibility_description">Reads visible text only from apps explicitly allowlisted by the operator. Screen content is not stored or uploaded.</string>
+</resources>

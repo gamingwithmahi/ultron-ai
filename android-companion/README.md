@@ -106,3 +106,7 @@ The app requests no Internet, contacts, SMS, call-log, accessibility, or all-fil
 - Voice recognition only creates a review preview. The user must tap Execute to open the task manager and then tap Save to write to local SQLite. Nothing is saved on recognition or Execute alone.
 - The command approval token is bound to the exact task title and reminder timestamp, preventing altered extras from changing the approved preview.
 - Android reminders remain inexact and depend on notification permission. No exact-alarm permission or cloud service is used.
+
+
+## Screen Assist and floating assistant (early, opt-in)
+See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabled by default, requires an explicit app allowlist and manual Android Accessibility enablement, blocks common sensitive app package patterns, and retains only metadata (timestamp and text length). No automatic click or typing is enabled. Floating bubble requires the separate overlay permission and is manually started. Always-on wake word, Shizuku, Device Owner/MDM, SMS and notification replies are not enabled.

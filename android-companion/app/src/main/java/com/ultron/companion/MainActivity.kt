@@ -163,6 +163,8 @@ class MainActivity : Activity() {
             "Phone role",
             "Choose ULTRON as the default phone app only if you want to use its call interface."
         ), match())
+        content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())
+        content.addView(Button(this).apply { text = "FLOATING ASSISTANT BUBBLE"; setOnClickListener { toggleFloatingAssistant() } }, match())
         content.addView(actionButton(
             "APP PERMISSION SETTINGS",
             "App settings",
@@ -539,6 +541,73 @@ class MainActivity : Activity() {
             showInfo("Reminder enabled", "Notification permission granted. Reminder scheduled using Android's inexact alarm API.")
         } else showInfo("Reminder not enabled", "Task remains saved locally, but notification permission was not granted or the selected time has passed.")
     }
+
+    private fun showAccessibilityControls() {
+        val prefs = getSharedPreferences(ScreenAssistAccessibilityService.PREFS, MODE_PRIVATE)
+        val allowed = ScreenAssistAccessibilityService.allowedPackages(prefs)
+        val input = EditText(this).apply { hint = "Example: com.example.reader"; setSingleLine(true) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = "Screen text is read only while ULTRON Accessibility is enabled AND the foreground app is explicitly allowlisted. Text is processed in memory only; no screenshots, keystrokes, message bodies or screen text are uploaded or stored. Banking, payment, password-manager and authenticator apps are blocked."
+                setTextColor(0xFFB8D7E5.toInt())
+            })
+            addView(input, match())
+            addView(Button(this@MainActivity).apply {
+                text = "REMOVE ALLOWED APP"
+                setOnClickListener {
+                    val current = ScreenAssistAccessibilityService.allowedPackages(prefs).sorted()
+                    if (current.isEmpty()) showInfo("Allowlist empty", "No app is allowed for screen text parsing.")
+                    else AlertDialog.Builder(this@MainActivity).setTitle("Remove app").setItems(current.toTypedArray()) { _, which ->
+                        val next = current.toMutableSet(); next.remove(current[which])
+                        prefs.edit().putStringSet(ScreenAssistAccessibilityService.KEY_ALLOWED, next).apply()
+                        showInfo("App removed", "Screen text parsing is disabled for the selected app.")
+                    }.setNegativeButton("CANCEL", null).show()
+                }
+            }, match())
+        }
+        AlertDialog.Builder(this).setTitle("Accessibility screen assist")
+            .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", "))
+            .setView(content)
+            .setPositiveButton("ADD APP") { _, _ ->
+                val name = input.text.toString().trim()
+                if (!ScreenAssistPolicy.isValidPackage(name) || ScreenAssistPolicy.isSensitivePackage(name)) {
+                    showInfo("App not allowed", "Enter a valid non-sensitive app package. Banking, wallet, payment, password and authenticator apps are blocked.")
+                } else {
+                    val next = ScreenAssistAccessibilityService.allowedPackages(prefs).toMutableSet()
+                    next.add(name)
+                    prefs.edit().putStringSet(ScreenAssistAccessibilityService.KEY_ALLOWED, next).apply()
+                    showInfo("App added", "$name is allowlisted. Now enable ULTRON Screen Assist in Android Accessibility settings.")
+                }
+            }
+            .setNeutralButton("ACCESSIBILITY SETTINGS") { _, _ ->
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    .onFailure { showInfo("Settings unavailable", "Open Android Settings and search for Accessibility.") }
+            }
+            .setNegativeButton("CLOSE", null).show()
+    }
+
+    private fun toggleFloatingAssistant() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) {
+            val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            runCatching { startActivity(intent) }.onFailure { showInfo("Overlay unavailable", "Enable Display over other apps from Android settings.") }
+            return
+        }
+        val active = getSharedPreferences(FloatingAssistantService.PREFS, MODE_PRIVATE).getBoolean(FloatingAssistantService.KEY_ACTIVE, false)
+        if (active) {
+            stopService(Intent(this, FloatingAssistantService::class.java))
+            getSharedPreferences(FloatingAssistantService.PREFS, MODE_PRIVATE).edit().putBoolean(FloatingAssistantService.KEY_ACTIVE, false).apply()
+            showInfo("Floating assistant stopped", "The overlay bubble has been removed.")
+        } else {
+            runCatching { startService(Intent(this, FloatingAssistantService::class.java)) }
+                .onSuccess {
+                    getSharedPreferences(FloatingAssistantService.PREFS, MODE_PRIVATE).edit().putBoolean(FloatingAssistantService.KEY_ACTIVE, true).apply()
+                    showInfo("Floating assistant started", "A visible ULTRON bubble is active. Tap it to open ULTRON; use the notification/app controls to stop it.")
+                }.onFailure { showInfo("Could not start bubble", it.message ?: "Android restricted overlay startup.") }
+        }
+    }
+
     private fun showNotificationControls() {
         val prefs = getSharedPreferences(NotificationIntelligence.PREFS, MODE_PRIVATE)
         val allowed = NotificationIntelligence.allowedPackages(prefs)
