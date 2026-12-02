@@ -31,3 +31,13 @@ Subscribe only to the WhatsApp fields needed by the product. Keep tokens and app
 ## Local validation
 
 Run `npm test` and `npm run check`. Synthetic tests do not require Meta credentials. Do not enable Meta callbacks until the app has been configured with the two secrets and PostgreSQL is healthy.
+
+## Outbound Cloud API foundation (not enabled)
+
+A server-only provider module is available for credential verification and plain-text send preparation:
+- `WHATSAPP_ACCESS_TOKEN`: system-user or test access token; never expose to browser code.
+- `WHATSAPP_PHONE_NUMBER_ID`: sender phone-number ID.
+- `WHATSAPP_BUSINESS_ACCOUNT_ID`: WhatsApp Business Account ID.
+- `WHATSAPP_GRAPH_API_VERSION`: optional pinned Graph API version; defaults to the module's currently tested version.
+
+The module can verify the configured phone-number and WABA IDs against Graph API and returns sanitized status only. The text sender requires recipient opt-in and a consumed approval proof whose digest matches the exact recipient and body. It is intentionally not connected to a public route or the Approval Center yet; no outbound message can be sent by this release. Do not configure these values until the approval executor and live integration tests are complete.
