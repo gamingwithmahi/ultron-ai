@@ -4,6 +4,31 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
+data class ScreenAssistSnapshot(
+    val packageName: String,
+    val capturedAt: Long,
+    val text: String
+)
+
+/** Process-memory-only handoff. Never writes screen content to preferences, files, logs or network. */
+object ScreenAssistTransientBuffer {
+    @Volatile private var current: ScreenAssistSnapshot? = null
+
+    fun publish(packageName: String, text: String, capturedAt: Long) {
+        if (packageName.isBlank() || text.isBlank() || text.length > 3000 || capturedAt <= 0L) {
+            clear()
+            return
+        }
+        current = ScreenAssistSnapshot(packageName, capturedAt, text)
+    }
+
+    fun snapshot(): ScreenAssistSnapshot? = current
+
+    fun clear() {
+        current = null
+    }
+}
+
 object ScreenAssistPolicy {
     private val packagePattern = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
     private val sensitiveFragments = listOf(
@@ -23,7 +48,6 @@ object ScreenAssistPolicy {
     fun mayRead(packageName: String, allowed: Set<String>): Boolean =
         isValidPackage(packageName) && !isSensitivePackage(packageName) && packageName in allowed
 
-    /** Prevents stale accessibility events from authorizing a different foreground window. */
     fun mayReadWindow(eventPackage: String, rootPackage: String?, allowed: Set<String>): Boolean =
         rootPackage != null && eventPackage == rootPackage && mayRead(eventPackage, allowed)
 
@@ -34,7 +58,7 @@ object ScreenAssistPolicy {
             if (node == null || depth > 20 || output.length >= maxChars) return
             val value = node.text?.toString()?.trim().orEmpty()
             if (value.isNotEmpty() && output.length < maxChars) {
-                if (output.isNotEmpty()) output.append('\n')
+                if (output.isNotEmpty()) output.append('\\n')
                 output.append(value.take((maxChars - output.length).coerceAtLeast(0)))
             }
             for (index in 0 until minOf(node.childCount, 100)) {
@@ -58,6 +82,7 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
         const val KEY_ALLOWED = "allowed_packages"
         const val KEY_LAST_CAPTURE_AT = "last_capture_at"
         const val KEY_LAST_TEXT_LENGTH = "last_text_length"
+        const val KEY_PREVIEW_ENABLED = "preview_enabled"
 
         fun allowedPackages(prefs: android.content.SharedPreferences): Set<String> =
             prefs.getStringSet(KEY_ALLOWED, emptySet())?.toSet().orEmpty()
@@ -68,18 +93,35 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             )) return
-        val eventPackage = event.packageName?.toString() ?: return
+        val eventPackage = event.packageName?.toString()
+        if (eventPackage == null) {
+            ScreenAssistTransientBuffer.clear()
+            return
+        }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val allowed = allowedPackages(prefs)
-        if (!ScreenAssistPolicy.mayRead(eventPackage, allowed)) return
+        if (!ScreenAssistPolicy.mayRead(eventPackage, allowed) ||
+            !prefs.getBoolean(KEY_PREVIEW_ENABLED, false)) {
+            ScreenAssistTransientBuffer.clear()
+            return
+        }
 
-        val root = rootInActiveWindow ?: return
+        val root = rootInActiveWindow ?: run {
+            ScreenAssistTransientBuffer.clear()
+            return
+        }
         try {
             val rootPackage = root.packageName?.toString()
-            if (!ScreenAssistPolicy.mayReadWindow(eventPackage, rootPackage, allowed)) return
+            if (!ScreenAssistPolicy.mayReadWindow(eventPackage, rootPackage, allowed)) {
+                ScreenAssistTransientBuffer.clear()
+                return
+            }
             val text = ScreenAssistPolicy.extractVisibleText(root)
-            if (text.isEmpty()) return
-            // Deliberately retain only timestamp and length, never the screen text itself.
+            if (text.isEmpty()) {
+                ScreenAssistTransientBuffer.clear()
+                return
+            }
+            ScreenAssistTransientBuffer.publish(eventPackage, text, System.currentTimeMillis())
             prefs.edit()
                 .putLong(KEY_LAST_CAPTURE_AT, System.currentTimeMillis())
                 .putInt(KEY_LAST_TEXT_LENGTH, text.length)
@@ -89,5 +131,12 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        ScreenAssistTransientBuffer.clear()
+    }
+
+    override fun onDestroy() {
+        ScreenAssistTransientBuffer.clear()
+        super.onDestroy()
+    }
 }

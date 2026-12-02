@@ -1,0 +1,133 @@
+package com.ultron.companion
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.os.StatFs
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.Locale
+
+/**
+ * Read-only local device health view. Uses public Android APIs and requests no new permissions.
+ * It deliberately avoids IMEI, serial, contacts, location, installed-app inventories and network telemetry.
+ */
+class DeviceTelemetryActivity : Activity() {
+    private lateinit var report: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setBackgroundColor(0xFF07111D.toInt())
+        }
+        content.addView(TextView(this).apply {
+            text = "ULTRON DEVICE HEALTH"
+            textSize = 24f
+            setTextColor(0xFF67E8F9.toInt())
+        })
+        content.addView(TextView(this).apply {
+            text = "READ-ONLY · ON-DEVICE · NO EXTRA PERMISSIONS"
+            textSize = 11f
+            setTextColor(0xFF9AB8C9.toInt())
+        })
+        report = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFFB8D7E5.toInt())
+            setPadding(0, dp(20), 0, dp(20))
+            gravity = Gravity.START
+        }
+        content.addView(report, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        content.addView(Button(this).apply {
+            text = "REFRESH DEVICE HEALTH"
+            setOnClickListener { refreshReport() }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "CLOSE"
+            setOnClickListener { finish() }
+        }, match())
+        setContentView(ScrollView(this).apply { addView(content) })
+        refreshReport()
+    }
+
+    private fun refreshReport() {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val batteryPercent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null
+        val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
+            batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+
+        val memory = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        val stat = StatFs(filesDir.absolutePath)
+        val volumeAvailable = stat.availableBytes
+        val volumeTotal = stat.totalBytes
+        val appDataUsed = directoryBytes(filesDir) + directoryBytes(cacheDir)
+        val uptime = SystemClock.elapsedRealtime()
+
+        report.text = buildString {
+            appendLine("BATTERY")
+            appendLine("Level: ${batteryPercent?.let { "$it%" } ?: "Unavailable"}")
+            appendLine("Power: ${if (charging) "Charging / full" else "Not charging"}")
+            appendLine()
+            appendLine("SYSTEM MEMORY (RAM)")
+            appendLine("Available: ${formatBytes(memory.availMem)}")
+            appendLine("Total: ${formatBytes(memory.totalMem)}")
+            appendLine("Low-memory condition: ${if (memory.lowMemory) "Yes" else "No"}")
+            appendLine()
+            appendLine("ULTRON APP STORAGE")
+            appendLine("App files + cache: ${formatBytes(appDataUsed)}")
+            appendLine("Private data volume free: ${formatBytes(volumeAvailable)}")
+            appendLine("Private data volume total: ${formatBytes(volumeTotal)}")
+            appendLine()
+            appendLine("RUNTIME")
+            appendLine("Android API: ${Build.VERSION.SDK_INT}")
+            appendLine("Device uptime: ${formatDuration(uptime)}")
+            appendLine("Last refreshed: ${android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", System.currentTimeMillis())}")
+            appendLine()
+            append("Privacy: metrics stay on this screen. No device identifiers, location, installed-app list or cloud telemetry are collected.")
+        }
+    }
+
+    private fun directoryBytes(directory: java.io.File): Long =
+        runCatching { directory.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+
+    private fun formatBytes(value: Long): String {
+        if (value < 0L) return "Unavailable"
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        var amount = value.toDouble()
+        var index = 0
+        while (amount >= 1024.0 && index < units.lastIndex) {
+            amount /= 1024.0
+            index++
+        }
+        return String.format(Locale.US, "%.1f %s", amount, units[index])
+    }
+
+    private fun formatDuration(milliseconds: Long): String {
+        val seconds = milliseconds / 1000
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        return if (days > 0) "${days}d ${hours}h ${minutes}m" else "${hours}h ${minutes}m"
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun match() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+}

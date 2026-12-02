@@ -164,6 +164,10 @@ class MainActivity : Activity() {
             "Choose ULTRON as the default phone app only if you want to use its call interface."
         ), match())
         content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())
+        content.addView(Button(this).apply {
+            text = "DEVICE HEALTH & TELEMETRY"
+            setOnClickListener { startActivity(Intent(this@MainActivity, DeviceTelemetryActivity::class.java)) }
+        }, match())
         content.addView(Button(this).apply { text = "FLOATING ASSISTANT BUBBLE"; setOnClickListener { toggleFloatingAssistant() } }, match())
         content.addView(actionButton(
             "APP PERMISSION SETTINGS",
@@ -550,10 +554,25 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(4), dp(8), dp(4))
             addView(TextView(this@MainActivity).apply {
-                text = "Screen text is read only while ULTRON Accessibility is enabled AND the foreground app is explicitly allowlisted. Text is processed in memory only; no screenshots, keystrokes, message bodies or screen text are uploaded or stored. Banking, payment, password-manager and authenticator apps are blocked."
+                text = "Screen text is read only when Accessibility is manually enabled, the foreground app is allowlisted, AND Local Text Preview is explicitly enabled. Preview stays in RAM only and is cleared when disabled or the service stops. No screenshots, keystrokes, message sending or cloud upload."
                 setTextColor(0xFFB8D7E5.toInt())
             })
             addView(input, match())
+            addView(Button(this@MainActivity).apply {
+                text = "ENABLE / DISABLE LOCAL TEXT PREVIEW"
+                setOnClickListener { toggleScreenPreview(prefs) }
+            }, match())
+            addView(Button(this@MainActivity).apply {
+                text = "VIEW CURRENT LOCAL SCREEN PREVIEW"
+                setOnClickListener { showScreenPreview(prefs) }
+            }, match())
+            addView(Button(this@MainActivity).apply {
+                text = "CLEAR LOCAL SCREEN PREVIEW"
+                setOnClickListener {
+                    ScreenAssistTransientBuffer.clear()
+                    showInfo("Preview cleared", "The in-memory screen text has been cleared.")
+                }
+            }, match())
             addView(Button(this@MainActivity).apply {
                 text = "REMOVE ALLOWED APP"
                 setOnClickListener {
@@ -562,18 +581,20 @@ class MainActivity : Activity() {
                     else AlertDialog.Builder(this@MainActivity).setTitle("Remove app").setItems(current.toTypedArray()) { _, which ->
                         val next = current.toMutableSet(); next.remove(current[which])
                         prefs.edit().putStringSet(ScreenAssistAccessibilityService.KEY_ALLOWED, next).apply()
+                        ScreenAssistTransientBuffer.clear()
                         showInfo("App removed", "Screen text parsing is disabled for the selected app.")
                     }.setNegativeButton("CANCEL", null).show()
                 }
             }, match())
         }
         AlertDialog.Builder(this).setTitle("Accessibility screen assist")
-            .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", "))
+            .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
+                "\\nLocal Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
             .setView(content)
             .setPositiveButton("ADD APP") { _, _ ->
                 val name = input.text.toString().trim()
                 if (!ScreenAssistPolicy.isValidPackage(name) || ScreenAssistPolicy.isSensitivePackage(name)) {
-                    showInfo("App not allowed", "Enter a valid non-sensitive app package. Banking, wallet, payment, password and authenticator apps are blocked.")
+                    showInfo("App not allowed", "Enter a valid non-sensitive app package. Banking, wallet, payment, OTP, password and authenticator apps are blocked.")
                 } else {
                     val next = ScreenAssistAccessibilityService.allowedPackages(prefs).toMutableSet()
                     next.add(name)
@@ -586,6 +607,58 @@ class MainActivity : Activity() {
                     .onFailure { showInfo("Settings unavailable", "Open Android Settings and search for Accessibility.") }
             }
             .setNegativeButton("CLOSE", null).show()
+    }
+
+    private fun toggleScreenPreview(prefs: android.content.SharedPreferences) {
+        val enabled = prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)
+        if (enabled) {
+            prefs.edit().putBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false).apply()
+            ScreenAssistTransientBuffer.clear()
+            showInfo("Local preview disabled", "Screen text capture is off and the in-memory preview has been cleared.")
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Enable local screen preview?")
+                .setMessage("Only the currently visible text of an explicitly allowlisted, non-sensitive app can be held temporarily in this app's RAM. It is not saved to disk or uploaded. Do not allowlist banking, private chats, health, password or identity apps. You can disable this at any time.")
+                .setPositiveButton("ENABLE PREVIEW") { _, _ ->
+                    if (ScreenAssistAccessibilityService.allowedPackages(prefs).isEmpty()) {
+                        showInfo("Add an app first", "The app allowlist is empty. Add a trusted non-sensitive app before enabling preview.")
+                    } else {
+                        prefs.edit().putBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, true).apply()
+                        showInfo("Local preview enabled", "Preview is active only for allowlisted apps while Accessibility is enabled. Open the selected app, then return here to view its latest text.")
+                    }
+                }
+                .setNegativeButton("CANCEL", null)
+                .show()
+        }
+    }
+
+    private fun showScreenPreview(prefs: android.content.SharedPreferences) {
+        if (!prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) {
+            showInfo("Preview is off", "Enable Local Text Preview first. No screen text is being collected.")
+            return
+        }
+        val snapshot = ScreenAssistTransientBuffer.snapshot()
+        if (snapshot == null) {
+            showInfo("No preview available", "Open an allowlisted app after enabling preview. The service may need to be enabled in Android Accessibility settings.")
+            return
+        }
+        val body = TextView(this).apply {
+            text = "Source: ${snapshot.packageName}\\nCaptured: " +
+                android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
+                "\\n\\n" + snapshot.text
+            textSize = 14f
+            setTextColor(0xFFB8D7E5.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Local screen preview")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("CLOSE", null)
+            .setNeutralButton("CLEAR") { _, _ ->
+                ScreenAssistTransientBuffer.clear()
+                showInfo("Preview cleared", "The in-memory screen text has been cleared.")
+            }
+            .show()
     }
 
     private fun toggleFloatingAssistant() {
