@@ -37,4 +37,23 @@ class ScreenAssistPolicyTest {
         assertTrue(ScreenAssistPolicy.extractVisibleText(null, 20).length <= 20)
         assertEquals("", ScreenAssistPolicy.extractVisibleText(null, 0))
     }
+
+    @Test fun transientPreviewExpiresAfterSixtySeconds() {
+        ScreenAssistTransientBuffer.publish("com.example.reader", "hello", 10_000L)
+        assertEquals("hello", ScreenAssistTransientBuffer.snapshot(69_999L)?.text)
+        assertNull(ScreenAssistTransientBuffer.snapshot(70_001L))
+    }
+
+    @Test fun invalidTransientPreviewClearsPreviousValue() {
+        ScreenAssistTransientBuffer.publish("com.example.reader", "hello", 10_000L)
+        ScreenAssistTransientBuffer.publish("com.example.reader", "x".repeat(3001), 11_000L)
+        assertNull(ScreenAssistTransientBuffer.snapshot(11_001L))
+    }
+
+    @Test fun explicitClearRemovesTransientPreview() {
+        ScreenAssistTransientBuffer.publish("com.example.reader", "hello", 10_000L)
+        ScreenAssistTransientBuffer.clear()
+        assertNull(ScreenAssistTransientBuffer.snapshot(10_001L))
+    }
+
 }

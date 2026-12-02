@@ -44,7 +44,7 @@ Native Android companion for ULTRON. This is an early, user-controlled default-d
 ## Deliberate safety boundaries
 - No automatic answering or remote call control.
 - No call recording or microphone capture.
-- No contacts harvesting, call-log reading, SMS access, accessibility service, or Internet permission. Microphone permission is declared for the opt-in voice screen and is requested only when the user starts it.
+- No contacts harvesting, call-log reading, SMS access, or Internet permission. The opt-in AccessibilityService is declared separately and can read bounded visible text only after the operator manually enables it, adds a non-sensitive package to the allowlist, and explicitly enables Local Text Preview. Microphone permission is requested only after the user starts push-to-talk.
 - No remote command execution or transmission of call metadata to ULTRON servers.
 - Emergency-call behavior must remain delegated to Android/system telephony and requires device-level validation.
 
@@ -71,7 +71,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 This is an engineering baseline, not a Play-approved release. Before release, validate default-dialer qualification and behavior across OEM devices, SIM/eSIM configurations, Bluetooth, dual-SIM, emergency-call handoff, call waiting, conference calls, audio routing, lifecycle/process death, notifications, and full-screen-intent restrictions. Complete Play Console permission declarations, privacy policy, Data safety, and target API requirements. The presence of a permission in the manifest does not guarantee Play approval.
 
 ## Privacy
-The app requests no Internet, contacts, SMS, call-log, accessibility, or all-files permissions. Microphone permission is requested only after the user taps Start Listening. Phone number display is local to the call UI. No call metadata is sent to ULTRON servers in this phase.
+The app requests no Internet, contacts, SMS, call-log, or all-files permission. The AccessibilityService requires manual enablement plus a separate app allowlist and Local Text Preview confirmation; its bounded screen text remains in process RAM and is never uploaded. Microphone permission is requested only after the user taps Start Listening. Phone number display is local to the call UI. No call metadata or screen text is sent to ULTRON servers in this phase.
 
 ## Safe command routing (early implementation)
 - The dashboard text command field and push-to-talk voice screen share the same exact-phrase `VoiceCommandPolicy` allowlist.
@@ -110,3 +110,17 @@ The app requests no Internet, contacts, SMS, call-log, accessibility, or all-fil
 
 ## Screen Assist and floating assistant (early, opt-in)
 See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabled by default, requires an explicit app allowlist and manual Android Accessibility enablement, blocks common sensitive app package patterns, and retains only metadata (timestamp and text length). No automatic click or typing is enabled. Floating bubble requires the separate overlay permission and is manually started. Always-on wake word, Shizuku, Device Owner/MDM, SMS and notification replies are not enabled.
+
+
+## Device Health and telemetry (read-only)
+- The dashboard opens a local Device Health screen for battery level/charging, system RAM, ULTRON app files/cache size, app-private volume capacity/free space, Android API level and uptime.
+- Uses Android public APIs and requests no additional permissions.
+- Values are displayed locally only; there is no telemetry upload, device identifier collection or background polling.
+- Refresh is user initiated.
+
+## Screen text preview data lifecycle
+- Screen Assist is opt-in and disabled by default. It requires manual Android Accessibility enablement, an explicit package allowlist and a separate Local Text Preview confirmation.
+- Only the active window package matching the Accessibility event package can be read. Sensitive package-name patterns are blocked.
+- Text is bounded and held temporarily in process RAM. The preview expires after 60 seconds without a fresh capture and is cleared on disable, service interruption or service destruction.
+- A local timestamp and character count may be stored as metadata; screen text itself is not persisted.
+- No LLM/cloud context relay or UI automation is implemented. The screen preview is a local inspection feature only.
