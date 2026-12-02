@@ -497,3 +497,38 @@ $("vision-file").addEventListener("change",async event=>{const file=event.target
 $("vision-consent").addEventListener("change",event=>{$("vision-analyze").disabled=!(event.target.checked&&visionBlob&&privacySettings.computerVisionEnabled===true)});
 $("vision-screen").addEventListener("click",async()=>{if(!privacySettings.computerVisionEnabled){toast("ENABLE COMPUTER VISION IN PRIVACY CONTROLS FIRST");return}if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){toast("SCREEN CAPTURE IS NOT SUPPORTED");return}let stream;try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const track=stream.getVideoTracks()[0];if(!track)throw new Error("No screen video track was shared.");const video=document.createElement("video");video.muted=true;video.playsInline=true;video.srcObject=stream;await video.play();const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext("2d",{alpha:false}).drawImage(video,0,0);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));if(!blob)throw new Error("Could not capture the shared screen.");setVisionImage(await prepareVisionBlob(blob));$("vision-result").textContent="Screen capture ready. Browser sharing stream stopped."}catch(error){$("vision-result").textContent="Screen capture cancelled or failed: "+error.message}finally{if(stream)stream.getTracks().forEach(track=>track.stop())}});
 $("vision-analyze").addEventListener("click",async()=>{if(!visionBlob||!$("vision-consent").checked||!privacySettings.computerVisionEnabled){toast("ENABLE PRIVACY CONTROL AND CONFIRM IMAGE CONSENT");return}const button=$("vision-analyze"),result=$("vision-result");button.disabled=true;result.textContent="ANALYZING IMAGE · SENDING ONE IMAGE TO GEMINI…";try{const response=await fetch("/api/vision/analyze",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"image/jpeg","X-CSRF-Token":csrfToken,"X-Vision-Task":$("vision-task").value},body:visionBlob,signal:AbortSignal.timeout(45000)}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Visual analysis failed ("+response.status+")");result.textContent=data.analysis+"\n\nProvider: "+data.provider+" · Model: "+data.model+" · ULTRON storage: none";toast("VISUAL ANALYSIS COMPLETE")}catch(error){result.textContent="ANALYSIS FAILED · "+error.message}finally{button.disabled=!($("vision-consent").checked&&visionBlob&&privacySettings.computerVisionEnabled===true)}});
+
+/* Camera stays local; a still frame is sent only after separate image consent. */
+let visionCameraStream=null;
+function stopVisionCamera(){
+ if(visionCameraStream){visionCameraStream.getTracks().forEach(track=>track.stop());visionCameraStream=null}
+ const video=$("vision-camera-video");video.pause();video.srcObject=null;video.hidden=true;
+ $("vision-camera-start").disabled=!privacySettings.computerVisionEnabled;
+ $("vision-camera-capture").disabled=true;$("vision-camera-stop").disabled=true;
+ $("vision-camera-label").textContent="CAMERA IS OFF · NO VIDEO IS BEING CAPTURED";
+}
+$("vision-camera-start").addEventListener("click",async()=>{
+ if(!privacySettings.computerVisionEnabled){toast("ENABLE COMPUTER VISION IN PRIVACY CONTROLS FIRST");return}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("CAMERA ACCESS IS NOT SUPPORTED IN THIS BROWSER");return}
+ $("vision-camera-start").disabled=true;$("vision-camera-label").textContent="REQUESTING CAMERA PERMISSION…";
+ try{
+  visionCameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});
+  const video=$("vision-camera-video");video.srcObject=visionCameraStream;video.hidden=false;await video.play();
+  $("vision-camera-capture").disabled=false;$("vision-camera-stop").disabled=false;
+  $("vision-camera-label").textContent="CAMERA ACTIVE · LOCAL PREVIEW ONLY · NOT UPLOADING";
+ }catch(error){stopVisionCamera();$("vision-camera-label").textContent="CAMERA PERMISSION DENIED OR UNAVAILABLE";$("vision-result").textContent="Camera could not start: "+error.message}
+});
+$("vision-camera-capture").addEventListener("click",async()=>{
+ const video=$("vision-camera-video");if(!visionCameraStream||!video.videoWidth)return;
+ $("vision-camera-capture").disabled=true;
+ try{
+  const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+  canvas.getContext("2d",{alpha:false}).drawImage(video,0,0);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.86));
+  if(!blob)throw new Error("Could not capture a camera frame.");
+  setVisionImage(await prepareVisionBlob(blob));$("vision-result").textContent="Camera frame captured locally. Camera stopped. Confirm per-image consent to send it to Gemini.";
+ }catch(error){$("vision-result").textContent=error.message}
+ finally{stopVisionCamera()}
+});
+$("vision-camera-stop").addEventListener("click",stopVisionCamera);
+window.addEventListener("pagehide",stopVisionCamera);

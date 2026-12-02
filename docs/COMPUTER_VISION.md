@@ -1,6 +1,7 @@
 # ULTRON Computer Vision
 - Enable **Computer Vision & image analysis** in Privacy Controls; it is off by default.
-- Select/capture one image and tick per-image consent before analysis.
+- Start the camera only by a button press; preview remains local. Capture one still frame, which stops the camera, then tick per-image consent before analysis.
+- You can also use the mobile camera chooser or browser screen-sharing picker for one still frame.
 - Screen sharing uses the browser picker and captures one still frame; the stream is stopped immediately.
 - Client resizes/compresses to JPEG. Server accepts JPEG/PNG/WebP up to 3 MB.
 - Authenticated, CSRF-protected `POST /api/vision/analyze`, limited to 8 requests per 15 minutes per process.
