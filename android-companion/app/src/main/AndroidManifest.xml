@@ -43,5 +43,6 @@
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
                 <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
         </service>
+            <activity android:name=".CommunicationDraftActivity" android:exported="false" />
     </application>
 </manifest>

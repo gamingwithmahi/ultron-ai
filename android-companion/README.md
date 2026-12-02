@@ -151,3 +151,10 @@ See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabl
 - Android INTERNET permission is used for this explicit registration request. No device session token is issued, no authenticated device API exists, and no action executor or screen relay is enabled.
 - The web console can list and revoke registered public keys. Registration/revocation only changes registry state.
 - Physical-device validation, deployment verification, and future signed-request/session design remain separate work.
+
+
+## User-mediated email and WhatsApp draft handoff
+- The Android companion includes a local draft screen that can hand a message to an installed email app through `ACTION_SENDTO` or to Android's share chooser through `ACTION_SEND`.
+- The user reviews the destination, recipient and message in the target app and decides whether to send. ULTRON does not send directly, inspect WhatsApp messages, scrape chats, or automate the Send button.
+- This is a safe handoff workflow, not a WhatsApp Business Cloud API connector and not Gmail OAuth inside Android. The web server's Gmail integration remains metadata-only read access.
+- Drafts are held only in the Activity fields and are not persisted or uploaded by this screen.

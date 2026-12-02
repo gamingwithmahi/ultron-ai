@@ -175,6 +175,7 @@ class MainActivity : Activity() {
             }
         }, match())
         content.addView(Button(this).apply { text = "APPROVAL CENTER · SCREEN ACTIONS"; setOnClickListener { startActivity(Intent(this@MainActivity, ApprovalCenterActivity::class.java)) } }, match())
+        content.addView(Button(this).apply { text = "EMAIL & WHATSAPP DRAFT HANDOFF"; setOnClickListener { startActivity(Intent(this@MainActivity, CommunicationDraftActivity::class.java)) } }, match())
         content.addView(Button(this).apply {
             text = "DEVICE HEALTH & TELEMETRY"
             setOnClickListener { startActivity(Intent(this@MainActivity, DeviceTelemetryActivity::class.java)) }
