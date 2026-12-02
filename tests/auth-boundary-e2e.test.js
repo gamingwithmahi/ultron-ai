@@ -322,6 +322,35 @@ test("HTTP security boundary enforces headers, private API caching, CSRF and ses
   assert.equal(storedApproval.executionEnabled, false);
   assert.equal(storedApproval.executionStatus, "not_executed");
 
+  const privateDevices = await request(baseUrl, "/api/devices");
+  assert.equal(privateDevices.status, 401);
+  const deviceListWithoutDatabase = await request(baseUrl, "/api/devices", { cookies: authenticatedCookies });
+  assert.equal(deviceListWithoutDatabase.status, 503);
+  const pairingChallengeWithoutCsrf = await request(baseUrl, "/api/devices/pairing/challenges", {
+    method: "POST", cookies: authenticatedCookies
+  });
+  assert.equal(pairingChallengeWithoutCsrf.status, 403);
+  const pairingChallengeWithoutDatabase = await request(baseUrl, "/api/devices/pairing/challenges", {
+    method: "POST", cookies: authenticatedCookies, csrf: newCsrf
+  });
+  assert.equal(pairingChallengeWithoutDatabase.status, 503);
+  const malformedPairingId = await request(baseUrl, "/api/devices/pairing/complete", {
+    method: "POST", body: { challengeId: "------------------------------------" }
+  });
+  assert.equal(malformedPairingId.status, 400);
+  const pairingCompleteWithoutDatabase = await request(baseUrl, "/api/devices/pairing/complete", {
+    method: "POST", body: { challengeId: "123e4567-e89b-42d3-a456-426614174000" }
+  });
+  assert.equal(pairingCompleteWithoutDatabase.status, 503);
+  const revokeDeviceWithoutCsrf = await request(baseUrl, "/api/devices/123e4567-e89b-42d3-a456-426614174000/revoke", {
+    method: "POST", cookies: authenticatedCookies
+  });
+  assert.equal(revokeDeviceWithoutCsrf.status, 403);
+  const revokeDeviceWithoutDatabase = await request(baseUrl, "/api/devices/123e4567-e89b-42d3-a456-426614174000/revoke", {
+    method: "POST", cookies: authenticatedCookies, csrf: newCsrf
+  });
+  assert.equal(revokeDeviceWithoutDatabase.status, 503);
+
   const auditIntegrity = await request(baseUrl, "/api/audit/integrity", { cookies: authenticatedCookies });
   assert.equal(auditIntegrity.status, 200);
   const integrity = (await auditIntegrity.json()).integrity;

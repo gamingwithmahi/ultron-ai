@@ -254,7 +254,7 @@ app.post("/api/devices/pairing/challenges",auth,checkCsrf,devicePairingLimiter,a
 app.post("/api/devices/pairing/complete",devicePairingLimiter,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Secure device pairing requires PostgreSQL.",code:"DEVICE_PAIRING_REQUIRES_POSTGRES"});
  const body=q.body||{},challengeId=typeof body.challengeId==="string"?body.challengeId:"";
- if(!/^[0-9a-f-]{36}$/i.test(challengeId))return r.status(400).json({error:"Invalid pairing request."});
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(challengeId))return r.status(400).json({error:"Invalid pairing request."});
  const client=await pool.connect();
  try{
   await client.query("BEGIN");
@@ -279,7 +279,7 @@ app.post("/api/devices/pairing/complete",devicePairingLimiter,async(q,r)=>{
   if(!inserted.rowCount)throw new Error("Device identity already registered");
   await client.query("COMMIT");
   audit("device_pairing.device_registered","Android companion public key registered: "+proof.deviceId);
-  await persist();
+  try{await persist()}catch{console.error("Device registration committed; audit projection persistence needs attention.")}
   r.status(201).json({paired:true,deviceId:proof.deviceId,fingerprint:proof.publicKeyFingerprint,status:"registered",apiAccessGranted:false,externalActionsEnabled:false});
  }catch(error){
   try{await client.query("ROLLBACK")}catch{}
@@ -294,7 +294,7 @@ app.get("/api/devices",auth,async(q,r)=>{
 });
 app.post("/api/devices/:id/revoke",auth,checkCsrf,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Device registry requires PostgreSQL."});
- if(!/^[0-9a-f-]{36}$/i.test(String(q.params.id||"")))return r.status(400).json({error:"Invalid device ID."});
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(q.params.id||"")))return r.status(400).json({error:"Invalid device ID."});
  const ownerId=String(store.admin&&store.admin.username||"");
  const result=await pool.query("UPDATE ultron_devices SET status='revoked',revoked_at=NOW() WHERE device_id=$1 AND owner_id=$2 AND status<>'revoked' RETURNING device_id",[q.params.id,ownerId]);
  if(!result.rowCount)return r.status(404).json({error:"Active device not found."});
