@@ -34,3 +34,27 @@ class DevicePairingProtocolTest {
         }
     }
 }
+
+    @Test fun pairingEndpointAcceptsOnlyFixedHttpsHostAndExactPath() {
+        assertTrue(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://ultron-ai-5ivx.onrender.com/api/devices/pairing/complete"
+        ))
+        assertTrue(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://ULTRON-AI-5IVX.ONRENDER.COM:443/api/devices/pairing/complete"
+        ))
+        assertFalse(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "http://ultron-ai-5ivx.onrender.com/api/devices/pairing/complete"
+        ))
+        assertFalse(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://example.com/api/devices/pairing/complete"
+        ))
+        assertFalse(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://ultron-ai-5ivx.onrender.com.evil.example/api/devices/pairing/complete"
+        ))
+        assertFalse(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://ultron-ai-5ivx.onrender.com/api/devices/pairing/complete?redirect=1"
+        ))
+        assertFalse(DevicePairingClient.endpointIsPinnedToExpectedHost(
+            "https://ultron-ai-5ivx.onrender.com/api/devices/pairing/complete/extra"
+        ))
+    }

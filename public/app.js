@@ -125,8 +125,39 @@ async function loadSystemControl(){
   state.style.color=c.emergencyStop?'var(--amber)':'var(--green)';
   button.textContent=c.emergencyStop?'RESUME PROPOSAL INTAKE':'ACTIVATE EMERGENCY STOP';
   matrix.innerHTML=c.capabilities.map(item=>'<div class="security-capability-row"><div><b>'+escapeHtml(item.id)+'</b><small>'+escapeHtml(item.description)+'</small></div><span class="security-capability-state blocked">'+escapeHtml(item.status.replaceAll("_"," ").toUpperCase())+'</span></div>').join("");
+  await loadDeviceRegistry();
  }catch(error){state.textContent="CONTROL STATUS UNAVAILABLE · "+error.message}
 }
+async function loadDeviceRegistry(){
+ const root=$("registered-device-list");if(!root||!currentUser)return;
+ try{
+  const data=await api("/api/devices");
+  const devices=Array.isArray(data.devices)?data.devices:[];
+  root.innerHTML=devices.length?devices.map(device=>'<article class="security-session-row"><div class="security-session-info"><b>'+escapeHtml(device.device_name||"Android companion")+'</b><small>'+escapeHtml(device.device_id)+' · '+escapeHtml(String(device.public_key_fingerprint||"").slice(0,20))+'… · '+escapeHtml(device.status.toUpperCase())+'</small><small>Registered '+prettyTime(device.created_at)+'</small></div><span class="security-session-state '+(device.status==="registered"?"current":"other")+'">'+escapeHtml(device.status.toUpperCase())+'</span>'+(device.status==="registered"?'<button type="button" class="secondary-button" data-revoke-device="'+escapeHtml(device.device_id)+'">REVOKE KEY</button>':'')+'</article>').join(""):'<div class="empty-state">No Android device keys registered yet.</div>';
+ }catch(error){root.textContent=error.status===503?"Device registry requires the PostgreSQL database.":("Device registry unavailable · "+error.message)}
+}
+$("device-pairing-create")?.addEventListener("click",async event=>{
+ const button=event.currentTarget,output=$("device-pairing-challenge");
+ if(!currentUser){toast("SIGN IN REQUIRED");return}
+ button.disabled=true;output.textContent="CREATING SHORT-LIVED CHALLENGE…";
+ try{
+  const data=await api("/api/devices/pairing/challenges",{method:"POST",body:{}});
+  output.textContent="CHALLENGE CREATED · EXPIRES "+prettyTime(data.expiresAt)+"\nChallenge ID: "+data.challengeId+"\nChallenge: "+data.challenge+"\n\nEnter both values in Android → Secure Device Identity & Pairing. Keep this value private and use it once.";
+  const copy=document.createElement("button");copy.type="button";copy.className="secondary-button";copy.textContent="COPY CHALLENGE DETAILS";
+  copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("Challenge ID: "+data.challengeId+"\nChallenge: "+data.challenge);toast("PAIRING CHALLENGE COPIED")}catch{toast("CLIPBOARD ACCESS UNAVAILABLE")}});
+  output.appendChild(document.createElement("br"));output.appendChild(copy);
+ }catch(error){output.textContent="CHALLENGE CREATION FAILED · "+error.message}
+ finally{button.disabled=false}
+});
+$("device-registry-refresh")?.addEventListener("click",loadDeviceRegistry);
+$("registered-device-list")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-revoke-device]");if(!button)return;
+ const id=button.dataset.revokeDevice;
+ if(!window.confirm("Revoke this Android public key? This blocks future use of this identity. No phone data is deleted."))return;
+ button.disabled=true;
+ try{await api("/api/devices/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{}});toast("DEVICE KEY REVOKED");await loadDeviceRegistry();loadAudit()}
+ catch(error){toast("DEVICE REVOCATION FAILED · "+error.message);button.disabled=false}
+});
 $("system-control-request-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("button[type=submit]"),result=$("system-control-result");
  let args={};try{args=form.elements.args.value.trim()?JSON.parse(form.elements.args.value):{}}catch{result.textContent="Parameters must be valid JSON.";return}

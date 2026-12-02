@@ -127,6 +127,16 @@
         <div class="panel-head"><div><span class="eyebrow">LOCAL DEVICE BRIDGE · DEFAULT DENY</span><h2>OS & <span>Device Control</span></h2></div><span class="live-tag"><i></i> PROPOSAL ONLY</span></div>
         <div class="privacy-intro"><b>Operator-controlled device access.</b><p>Requests are checked against risk policy and recorded in the audit trail. This hosted server has no local device executor; nothing on your phone or PC is changed by submitting a request here.</p></div>
         <div class="security-live-grid" id="system-control-summary"><div><b>19</b><small>POLICY ACTIONS</small></div><div><b>OFF</b><small>EMERGENCY STOP</small></div><div><b>0</b><small>CONNECTED DEVICE AGENTS</small></div><div><b>DENY</b><small>UNKNOWN ACTIONS</small></div></div>
+        <div class="privacy-intro" id="device-pairing-workspace">
+          <b>ANDROID DEVICE REGISTRY · KEY REGISTRATION ONLY</b>
+          <p>Create a short-lived challenge here, enter it into Android Companion → Secure Device Identity & Pairing, then explicitly confirm registration on the phone. Registered keys do not create a device session or enable remote actions.</p>
+          <div class="workspace-actions">
+            <button class="secondary-button" id="device-pairing-create" type="button">＋ CREATE 2-MINUTE PAIRING CHALLENGE</button>
+            <button class="secondary-button" id="device-registry-refresh" type="button">REFRESH DEVICE REGISTRY</button>
+          </div>
+          <div id="device-pairing-challenge" class="system-control-result" role="status" aria-live="polite">No active challenge created in this browser session.</div>
+          <div id="registered-device-list" class="security-sessions"><div class="empty-state">Sign in to load registered devices.</div></div>
+        </div>
         <div class="workspace-grid">
           <form id="system-control-request-form" class="workspace-form">
             <h3>REQUEST A DEVICE CAPABILITY</h3>
