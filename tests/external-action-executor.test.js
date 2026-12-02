@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { executeApprovedExternalAction, classifyProviderFailure } = require("../lib/external-action-executor");
 
 function baseItem(capabilityId, actionPayload) {
-  return { id:"approval-1", status:"approved", executionStatus:"not_executed", executionEnabled:false, capabilityId, actionPayload, target:actionPayload.to };
+  return { id:"approval-1", actionType:"send_message", status:"approved", executionStatus:"not_executed", executionEnabled:false, capabilityId, actionPayload, target:actionPayload.to };
 }
 function harness(item, overrides = {}) {
   const calls = [];
