@@ -18,6 +18,8 @@ const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
 const approvalRepository=require("./lib/approval-repository");
 const externalActionExecutor=require("./lib/external-action-executor");
+const whatsappCloud=require("./lib/whatsapp-cloud");
+const whatsappOptIns=require("./lib/whatsapp-optin-repository");
 const auditRepository=require("./lib/audit-repository");
 const capabilityPolicy=require("./lib/capability-policy");
 const capabilityGuard=require("./lib/capability-guard");
@@ -527,15 +529,43 @@ app.patch("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const item=store.
 app.delete("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const before=store.notifications.length;store.notifications=store.notifications.filter(x=>x.id!==q.params.id);if(before===store.notifications.length)return r.status(404).json({error:"Notification not found"});await persist();r.json({ok:true})});
 app.post("/api/notifications/read-all",auth,checkCsrf,async(_q,r)=>{const at=new Date().toISOString();for(const item of store.notifications)if(!item.readAt)item.readAt=at;await persist();r.json({ok:true})});
 
+app.get("/api/whatsapp/recipient-opt-ins",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"PostgreSQL is required",code:"POSTGRES_REQUIRED"});
+ const records=await whatsappOptIns.listOptIns(pool,{ownerId:String(store.admin&&store.admin.username||""),sessionId:q.sessionId});
+ r.set("Cache-Control","no-store");r.json({records,phoneNumbersStored:false,verification:"operator_attested"});
+});
+app.post("/api/whatsapp/recipient-opt-ins",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"PostgreSQL is required",code:"POSTGRES_REQUIRED"});
+ const body=q.body||{};
+ const result=await whatsappOptIns.recordOptIn(pool,{ownerId:String(store.admin&&store.admin.username||""),sessionId:q.sessionId,recipient:body.recipient,method:body.method,evidenceRef:body.evidenceRef,operatorConfirmed:body.operatorConfirmed});
+ if(!result.ok)return r.status(result.status||400).json({error:result.error});
+ audit("whatsapp.recipient_opt_in_recorded","Operator recorded documented WhatsApp recipient opt-in: "+result.value.id);await persist();
+ r.status(201).json({record:result.value,phoneNumbersStored:false,verification:"operator_attested"});
+});
+app.post("/api/whatsapp/recipient-opt-ins/:id/revoke",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"PostgreSQL is required",code:"POSTGRES_REQUIRED"});
+ const result=await whatsappOptIns.revokeOptIn(pool,{id:q.params.id,ownerId:String(store.admin&&store.admin.username||""),sessionId:q.sessionId});
+ if(!result.ok)return r.status(result.status||404).json({error:result.error});
+ audit("whatsapp.recipient_opt_in_revoked","Operator revoked WhatsApp recipient opt-in: "+q.params.id);await persist();
+ r.json({ok:true,revokedAt:result.revokedAt});
+});
 app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
  if(!pool)return r.status(503).json({ok:false,code:"DURABLE_APPROVAL_STORE_REQUIRED"});
  const operatorId=String(store.admin&&store.admin.username||"");
  if(!operatorId||typeof q.params.id!=="string"||q.params.id.length>128)return r.status(400).json({ok:false,code:"INVALID_EXECUTION_CONTEXT"});
+ const sessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const approval=await pool.query("SELECT payload FROM ultron_approvals WHERE id=$1 AND owner_id=$2 AND owner_session_hash=$3",[q.params.id,operatorId,sessionHash]);
+ let recipientOptInEvidence=null;
+ if(approval.rowCount&&approval.rows[0].payload&&approval.rows[0].payload.capabilityId==="whatsapp.send"){
+  try{
+   const message=whatsappCloud.validateTextMessage(approval.rows[0].payload.actionPayload||{});
+   recipientOptInEvidence=await whatsappOptIns.findActiveOptIn(pool,{ownerId:operatorId,sessionId:q.sessionId,recipient:message.to});
+  }catch{return r.status(400).json({ok:false,code:"APPROVED_PAYLOAD_INVALID"});}
+ }
  const result=await externalActionExecutor.executeApprovedExternalAction({
   pool,approvalId:q.params.id,operatorId,sessionId:q.sessionId,
   getGmailAccessToken:()=>googleAccessToken("gmail_send"),
-  // WhatsApp remains blocked until durable, recipient-bound opt-in evidence is recorded.
-  whatsappCredentials:null,recipientOptInEvidence:null
+  whatsappCredentials:whatsappCloud.config(),recipientOptInEvidence
  });
  if(result.ok){
   audit("approval.external_execution_succeeded","Approved external action completed: "+q.params.id);
