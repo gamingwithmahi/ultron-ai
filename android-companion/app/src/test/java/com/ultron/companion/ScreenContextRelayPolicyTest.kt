@@ -11,6 +11,17 @@ class ScreenContextRelayPolicyTest {
         assertFalse(result.contains("4111111111111111"))
     }
 
+    @Test fun redactsEmailAddressesAndPhoneNumbers() {
+        val result = ScreenContextRelayPolicy.redact(
+            "Contact mahi@example.com or +880 1712-345678; ref 12345"
+        )
+        assertFalse(result.contains("mahi@example.com"))
+        assertFalse(result.contains("+880 1712-345678"))
+        assertTrue(result.contains("[REDACTED EMAIL]"))
+        assertTrue(result.contains("[REDACTED PHONE]"))
+        assertTrue(result.contains("12345"))
+    }
+
     @Test fun boundsTextAndRejectsBlankPayloads() {
         assertEquals(ScreenContextRelayPolicy.MAX_CHARS, ScreenContextRelayPolicy.redact("x".repeat(4000)).length)
         assertFalse(ScreenContextRelayPolicy.isShareable(" "))
