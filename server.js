@@ -4,6 +4,7 @@ const {generateAssistantReply}=require("./lib/ai-provider");
 const multiAgentRuntime=require("./lib/multi-agent-runtime");
 const agentJobQueue=require("./lib/agent-job-queue");
 const agentMemory=require("./lib/agent-memory");
+const adaptivePlanner=require("./lib/adaptive-planner");
 const visionProvider=require("./lib/vision-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
@@ -253,11 +254,22 @@ app.patch("/api/proactivity",auth,checkCsrf,async(q,r)=>{
  audit("proactivity.settings_updated","Proactive monitoring settings updated");
  await persist();r.set("Cache-Control","no-store");r.json({settings:store.proactivity,executionEnabled:false});
 });
-app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
- const plan=proactiveEngine.createAgentPlan({goal:q.body&&q.body.goal,maxSteps:q.body&&q.body.maxSteps});
+app.post("/api/agents/plan",auth,checkCsrf,async(q,r)=>{
+ const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ let history={};
+ if(pool){try{const result=await pool.query("SELECT COUNT(*) FILTER (WHERE status='completed' AND COALESCE(result->>'status','completed')='completed') AS completed,COUNT(*) FILTER (WHERE status='completed' AND result->>'status'='partial') AS partial,COUNT(*) FILTER (WHERE status='failed') AS failed FROM ultron_jobs WHERE job_type='agent.multi_run' AND payload->>'ownerSessionHash'=$1 AND created_at>=NOW()-INTERVAL '30 days'",[ownerSessionHash]);history=result.rows[0]||{};}catch{return r.status(503).json({error:"Unable to load private Agent planning history."})}}
+ const plan=adaptivePlanner.createAdaptivePlan({goal:q.body&&q.body.goal,maxSteps:q.body&&q.body.maxSteps,history});
  if(plan.error)return r.status(400).json({error:plan.error});
- audit("agents.plan_created","Multi-agent plan proposal created: "+plan.goal.slice(0,100));
+ audit("agents.plan_created","Adaptive multi-agent plan proposal created: "+plan.goal.slice(0,100));
  r.status(201).json({plan});
+});
+app.get("/api/agents/analytics",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent analytics require PostgreSQL."});
+ const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ try{
+ const result=await pool.query("SELECT COUNT(*) AS total_runs,COUNT(*) FILTER (WHERE status='completed' AND COALESCE(result->>'status','completed')='completed') AS completed_runs,COUNT(*) FILTER (WHERE status='completed' AND result->>'status'='partial') AS partial_runs,COUNT(*) FILTER (WHERE status='failed') AS failed_runs,COUNT(*) FILTER (WHERE status='queued') AS queued_runs,COUNT(*) FILTER (WHERE status='running') AS running_runs,AVG(EXTRACT(EPOCH FROM (updated_at-created_at))) FILTER (WHERE status='completed') AS average_duration_seconds,COALESCE(SUM((SELECT COUNT(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(result->'peerReviews')='array' THEN result->'peerReviews' ELSE '[]'::jsonb END) review WHERE review->>'status'='failed')),0) AS peer_review_failures FROM ultron_jobs WHERE job_type='agent.multi_run' AND payload->>'ownerSessionHash'=$1 AND created_at>=NOW()-INTERVAL '30 days'",[ownerSessionHash]);
+ r.set("Cache-Control","no-store");r.json({analytics:adaptivePlanner.normalizeAnalytics(result.rows[0]||{})});
+ }catch{return r.status(503).json({error:"Agent analytics are temporarily unavailable."})}
 });
 
 

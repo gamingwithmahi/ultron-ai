@@ -485,3 +485,9 @@ test("Agent Learning Memory requires operator review, is session-scoped, expires
  assert.ok(worker.includes("review_status='approved'"));assert.ok(worker.includes("pending_review"));assert.ok(server.includes("INTERVAL '90 days'"));
  assert.equal(privacy.DEFAULT_PRIVACY_SETTINGS.agentLearningMemoryEnabled,false);assert.ok(html.includes('name="agentLearningMemoryEnabled"'));assert.ok(client.includes('api("/api/agents/memory?status=pending_review")'));
 });
+
+test("Adaptive Agent Planning and private analytics remain proposal-only",()=>{
+ const planner=require("../lib/adaptive-planner"),server=require("node:fs").readFileSync(require.resolve("../server.js"),"utf8"),html=require("node:fs").readFileSync(require.resolve("../public/index.html"),"utf8"),client=require("node:fs").readFileSync(require.resolve("../public/app.js"),"utf8");
+ const plan=planner.createAdaptivePlan({goal:"Send Gmail messages and transfer payment"});assert.equal(plan.executionEnabled,false);assert.equal(plan.safety.approvalUnlocksExecution,false);assert.ok(plan.steps.some(x=>x.id==="approval-gate"));
+ assert.ok(server.includes('app.get("/api/agents/analytics",auth'));assert.ok(server.includes("payload->>'ownerSessionHash'=$1"));assert.ok(html.includes('id="agent-analytics-metrics"'));assert.ok(client.includes('api("/api/agents/analytics")'));
+});

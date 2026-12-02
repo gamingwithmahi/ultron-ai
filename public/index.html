@@ -177,6 +177,11 @@
    <label>ALERT COOLDOWN (MINUTES)<input type="number" name="cooldownMinutes" min="5" max="240" value="15"></label>
    <button class="primary-button" type="submit">SAVE MONITOR SETTINGS</button>
   </form>
+  <section class="agent-learning-panel" aria-labelledby="agent-analytics-title">
+   <div class="panel-head"><div><span class="eyebrow">30-DAY PRIVATE PERFORMANCE</span><h3 id="agent-analytics-title">Agent Performance <span>Analytics</span></h3></div><button class="secondary-button compact-button" id="agent-analytics-refresh" type="button">↻ REFRESH</button></div>
+   <div id="agent-analytics-metrics" class="executive-brain-metrics"><span>RUNS <b>—</b></span><span>COMPLETION <b>—</b></span><span>AVG DURATION <b>—</b></span><span>REVIEW FAILURES <b>—</b></span></div>
+   <p id="agent-analytics-guidance" class="workspace-note">Metrics are private to this operator session. ULTRON uses only aggregate outcomes to adjust planning depth; it does not learn to bypass safety gates.</p>
+  </section>
   <form id="agent-plan-form" class="workspace-form">
    <h3>SPECIALIST AGENT DELEGATION</h3>
    <label>DESCRIBE A LARGE GOAL<textarea name="goal" minlength="8" maxlength="1000" rows="4" required placeholder="e.g. Audit my application and prepare a secure release plan"></textarea></label>
