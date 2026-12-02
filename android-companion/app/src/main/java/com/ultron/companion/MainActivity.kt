@@ -164,6 +164,7 @@ class MainActivity : Activity() {
             "Choose ULTRON as the default phone app only if you want to use its call interface."
         ), match())
         content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())
+        content.addView(Button(this).apply { text = "REVIEW SCREEN CONTEXT · GEMINI RELAY"; setOnClickListener { startActivity(Intent(this@MainActivity, ScreenContextReviewActivity::class.java)) } }, match())
         content.addView(Button(this).apply {
             text = "START VISIBLE WAKE-WORD LISTENER"
             setOnClickListener { requestWakeWordStart() }
