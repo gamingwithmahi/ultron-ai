@@ -235,8 +235,7 @@ class MainActivity : Activity() {
             VoiceCommand.SHOW_PRIVACY -> startActivity(Intent(this, PrivacyCenterActivity::class.java))
             VoiceCommand.HELP -> showInfo(
                 "Supported commands",
-                "English: show tasks, add task [title], remind me to [task] tomorrow at 9 am, open settings, privacy, help.\
-বাংলা: আমার কাজ, নতুন কাজ [নাম], আগামীকাল সকাল ৯টায় [কাজ], সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
+                "English: show tasks, add task [title], remind me to [task] tomorrow at 9 am, open settings, privacy, help.\nবাংলা: আমার কাজ, নতুন কাজ [নাম], আগামীকাল সকাল ৯টায় [কাজ], সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
             )
             VoiceCommand.UNKNOWN -> showInfo("Command blocked", "This command is not on the safe allowlist.")
         }
@@ -656,8 +655,7 @@ Local Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KE
             return
         }
         val body = TextView(this).apply {
-            text = "Source: ${snapshot.packageName}
-Captured: " +
+            text = "Source: ${snapshot.packageName}\\nCaptured: " +
                 android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
                 "
 
@@ -903,13 +901,9 @@ Last source: $lastPackage")
         val isDefault = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
         status.text = if (isDefault) {
-            "PHONE MODULE: DEFAULT DIALER ENABLED
-DEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS
-OTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: DEFAULT DIALER ENABLED\\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\\nOTHER MODULES: NOT ACTIVE YET"
         } else {
-            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED
-DEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS
-OTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\\nOTHER MODULES: NOT ACTIVE YET"
         }
     }
 
