@@ -170,3 +170,51 @@ test("review-time expiry is revision checked and audited atomically",async()=>{
  assert.ok(statements.findIndex(x=>x.includes("UPDATE ultron_approvals"))<statements.findIndex(x=>x.includes("INSERT INTO ultron_audit")));
  assert.equal(statements.at(-1),"COMMIT");
 });
+
+
+test("one-time external action claim binds exact approved payload and consumes it transactionally",async()=>{
+ const now=new Date("2026-12-02T12:00:00.000Z");
+ const session="session-alpha";
+ const item=policy.createApprovalRecord({title:"Send exact email",details:"Review the exact recipient and message before sending.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},now,"operator",session).value;
+ policy.reviewApproval(item,"approved",now,"operator","operator",session);
+ const digest=repository.externalActionDigest(item);
+ const statements=[];
+ const client={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes("SELECT payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:4}]};
+  if(sql.includes("INSERT INTO ultron_external_action_claims"))return{rowCount:1,rows:[{approval_id:item.id}]};
+  if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:5}]};
+  if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest});
+ assert.equal(result.ok,true);
+ assert.equal(result.proof.consumed,true);
+ assert.equal(result.proof.digest,digest);
+ assert.equal(result.value.executionStatus,"claimed");
+ assert.equal(result.value.executionEnabled,false);
+ assert.ok(statements.some(x=>x.sql.includes("ON CONFLICT (approval_id) DO NOTHING")));
+ assert.ok(statements.some(x=>x.sql==="COMMIT"));
+});
+
+test("one-time external action claim rejects a changed recipient or message digest",async()=>{
+ const now=new Date("2026-12-02T12:00:00.000Z");
+ const session="session-alpha";
+ const item=policy.createApprovalRecord({title:"Send exact email",details:"Review the exact recipient and message before sending.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},now,"operator",session).value;
+ policy.reviewApproval(item,"approved",now,"operator","operator",session);
+ let claimed=false;
+ const client={query:async(sql)=>{if(sql.includes("SELECT payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:1}]};if(sql.includes("INSERT INTO ultron_external_action_claims")){claimed=true;return{rowCount:1,rows:[{approval_id:item.id}]}}return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:"0".repeat(64)});
+ assert.equal(result.ok,false);assert.equal(result.status,409);assert.equal(claimed,false);
+});
+
+test("one-time external action claim rejects duplicate consumption",async()=>{
+ const now=new Date("2026-12-02T12:00:00.000Z");
+ const session="session-alpha";
+ const item=policy.createApprovalRecord({title:"Send exact email",details:"Review the exact recipient and message before sending.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},now,"operator",session).value;
+ policy.reviewApproval(item,"approved",now,"operator","operator",session);
+ const digest=repository.externalActionDigest(item);
+ const client={query:async(sql)=>{if(sql.includes("SELECT payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:2}]};if(sql.includes("INSERT INTO ultron_external_action_claims"))return{rowCount:0,rows:[]};return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest});
+ assert.equal(result.ok,false);assert.equal(result.status,409);assert.match(result.error,/already been consumed/);
+});
