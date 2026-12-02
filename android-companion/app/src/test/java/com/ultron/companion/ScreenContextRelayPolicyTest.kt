@@ -55,8 +55,8 @@ class ScreenContextRelayPolicyTest {
     }
 
     @Test fun shareableTextRejectsControlCharacters() {
-        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\\u0000text"))
-        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\\ntext"))
+        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\u0000text"))
+        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\ntext"))
         assertTrue(ScreenContextRelayPolicy.isShareable("Visible screen text"))
     }
 }
