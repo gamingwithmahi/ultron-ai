@@ -140,7 +140,7 @@ test("Gemini maps authentication, quota and upstream errors safely", async () =>
         error.status === expected && pattern.test(error.message) && (status === 400 ? error.message.includes("private provider detail") : !error.message.includes("private provider detail")));
     }
     global.fetch = async () => { const error = new Error("private socket detail"); error.name = "TimeoutError"; throw error; };
-    await assert.rejects(generateAssistantReply([]), error => error.status === 504 && /taking too long/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test timeout" }]), error => error.status === 504 && /taking too long/.test(error.message));
   });
   global.fetch = previousFetch;
 });
@@ -149,9 +149,9 @@ test("Gemini rejects empty candidate output and bounds provider responses", asyn
   const previousFetch = global.fetch;
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key" }, async () => {
     global.fetch = async () => new Response(JSON.stringify({ candidates: [] }), { status: 200 });
-    await assert.rejects(generateAssistantReply([]), error => error.status === 502 && /no text output/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test empty output" }]), error => error.status === 502 && /no text output/.test(error.message));
     global.fetch = async () => new Response("x".repeat(1024 * 1024 + 1), { status: 200 });
-    await assert.rejects(generateAssistantReply([]), error => error.status === 502 && /size/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test oversized output" }]), error => error.status === 502 && /size/.test(error.message));
   });
   global.fetch = previousFetch;
 });
