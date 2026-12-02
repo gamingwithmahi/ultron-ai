@@ -551,6 +551,13 @@ app.post("/api/whatsapp/recipient-opt-ins/:id/revoke",auth,checkCsrf,googleOAuth
  audit("whatsapp.recipient_opt_in_revoked","Operator revoked WhatsApp recipient opt-in: "+q.params.id);await persist();
  r.json({ok:true,revokedAt:result.revokedAt});
 });
+app.get("/api/integrations/whatsapp/verify",auth,googleOAuthLimiter,async(_q,r)=>{
+ const result=await whatsappCloud.verifyCredentials();
+ r.set("Cache-Control","no-store");
+ if(!result.ok)return r.status(result.code==="WHATSAPP_CREDENTIALS_MISSING"?503:502).json(result);
+ return r.json(result);
+});
+
 app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
  if(!pool)return r.status(503).json({ok:false,code:"DURABLE_APPROVAL_STORE_REQUIRED"});
  const operatorId=String(store.admin&&store.admin.username||"");
