@@ -219,8 +219,9 @@ app.get("/api/integrations/google/status",auth,async(_q,r)=>{
  r.json({configured,storageReady:true,connections:result.rows,message:configured?"Google OAuth is ready":"Add Google OAuth secrets to the hosting environment"});
 });
 app.get("/api/integrations/google/:service/connect",auth,googleOAuthLimiter,async(q,r)=>{
- if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.status(403).json({error:"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
  const service=q.params.service;
+ const googlePrivacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);
+ if(service==="gmail_send"?!googlePrivacy.googleWorkspaceSendAccessEnabled:!googlePrivacy.googleWorkspaceReadAccessEnabled)return r.status(403).json({error:service==="gmail_send"?"Enable Gmail Send connection permission in Privacy Controls before connecting":"Enable Google Workspace read access in Privacy Controls before connecting",code:"PRIVACY_ACCESS_DISABLED"});
  if(!["gmail","gmail_send","calendar"].includes(service))return r.status(404).send("Unknown Google service");
  if(!pool)return r.status(503).send("Google connection requires PostgreSQL.");
  if(!googleOAuth.config())return r.status(503).send("Google OAuth is not configured. See docs/GOOGLE_OAUTH.md.");
@@ -240,7 +241,8 @@ app.get("/api/integrations/google/callback",googleOAuthLimiter,async(q,r)=>{
  const stateResult=await pool.query("DELETE FROM ultron_google_oauth_states WHERE state_hash=$1 AND expires_at>NOW() RETURNING service",[googleStateHash(state)]);
  if(!stateResult.rowCount)return r.redirect(302,"/admin?google=expired_state");
  const service=stateResult.rows[0].service;
- if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled)return r.redirect(302,"/admin?google=privacy_disabled");
+ const googlePrivacy=privacyPolicy.normalizePrivacySettings(store.privacySettings);
+ if(service==="gmail_send"?!googlePrivacy.googleWorkspaceSendAccessEnabled:!googlePrivacy.googleWorkspaceReadAccessEnabled)return r.redirect(302,"/admin?google=privacy_disabled");
  try{
   if(!code||code.length>4096)throw new Error("Invalid Google authorization code");
   const token=await googleOAuth.exchangeCode(code,service);
@@ -276,7 +278,7 @@ app.get("/api/integrations/google/gmail-send/verify",auth,googleOAuthLimiter,asy
 });
 app.post("/api/integrations/google/:service/disconnect",auth,checkCsrf,async(q,r)=>{
  const service=q.params.service;
- if(!["gmail","calendar"].includes(service))return r.status(404).json({error:"Unknown Google service"});
+ if(!["gmail","gmail_send","calendar"].includes(service))return r.status(404).json({error:"Unknown Google service"});
  if(!pool)return r.status(503).json({error:"PostgreSQL is required"});
  const result=await pool.query("SELECT encrypted_tokens FROM ultron_google_connections WHERE service=$1",[service]);
  if(!result.rowCount)return r.status(404).json({error:"Google service is not connected"});

@@ -133,7 +133,7 @@ async function loadDiagnostics(){
   }
  }catch(error){$("system-health-metrics").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';$("security-alert-feed").innerHTML='<div class="empty-state">Security event feed unavailable.</div>';$("diagnostics-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
-const PRIVACY_SETTING_KEYS=["agentLearningMemoryEnabled","memoryStorageEnabled","assistantMemoryContextEnabled","taskAndApprovalContextEnabled","conversationHistoryContextEnabled","googleWorkspaceReadAccessEnabled","voiceFeaturesEnabled","computerVisionEnabled","screenContextRelayEnabled","dataExportEnabled"];
+const PRIVACY_SETTING_KEYS=["agentLearningMemoryEnabled","memoryStorageEnabled","assistantMemoryContextEnabled","taskAndApprovalContextEnabled","conversationHistoryContextEnabled","googleWorkspaceReadAccessEnabled","googleWorkspaceSendAccessEnabled","voiceFeaturesEnabled","computerVisionEnabled","screenContextRelayEnabled","dataExportEnabled"];
 async function loadPrivacySettings(){
  const form=$("privacy-settings-form");if(!form)return;
  try{
@@ -515,16 +515,24 @@ async function loadGoogleIntegrations(){
  try{
   const data=await api("/api/integrations/google/status");
   const connected=Object.fromEntries((data.connections||[]).map(x=>[x.service,x]));
-  root.innerHTML=["gmail","calendar"].map(service=>{
-   const item=connected[service],label=service==="gmail"?"Gmail":"Google Calendar";
+  root.innerHTML=["gmail","gmail_send","calendar"].map(service=>{
+   const item=connected[service],isSend=service==="gmail_send",label=service==="gmail"?"Gmail · READ":isSend?"Gmail · SEND":"Google Calendar";
    const detail=item?"Connected as "+(item.email||"Google account")+" · "+prettyTime(item.connected_at):data.configured?"Not connected yet":"Server setup required";
-   const readEnabled=privacySettings.googleWorkspaceReadAccessEnabled===true;const action=item?(readEnabled?'<button class="integration-button" data-google-read="'+service+'">VIEW RECENT</button>':'<span class="integration-state warn">READ ACCESS DISABLED</span>')+'<button class="integration-button danger" data-google-disconnect="'+service+'">DISCONNECT</button>':data.configured&&data.storageReady?(readEnabled?'<a class="integration-button" href="/api/integrations/google/'+service+'/connect">CONNECT GOOGLE</a>':'<span class="integration-state warn">ENABLE READ ACCESS</span>'):'<span class="integration-state warn">SETUP REQUIRED</span>';
-   return '<article class="integration-card"><div class="integration-icon">'+(service==="gmail"?"✉":"▦")+'</div><div class="integration-info"><b>'+label+'</b><small>'+detail+'</small><em>READ-ONLY PERMISSION · NO SEND / EDIT ACCESS</em></div>'+action+'</article>';
-  }).join("");
+   const allowed=isSend?privacySettings.googleWorkspaceSendAccessEnabled===true:privacySettings.googleWorkspaceReadAccessEnabled===true;
+   let action;
+   if(item){action=(isSend?'<button class="integration-button" data-google-send-verify>VERIFY SEND SCOPE</button>':allowed?'<button class="integration-button" data-google-read="'+service+'">VIEW RECENT</button>':'<span class="integration-state warn">READ ACCESS DISABLED</span>')+'<button class="integration-button danger" data-google-disconnect="'+service+'">DISCONNECT</button>'}
+   else action=data.configured&&data.storageReady?(allowed?'<a class="integration-button" href="/api/integrations/google/'+service+'/connect">CONNECT GOOGLE</a>':'<span class="integration-state warn">'+(isSend?"ENABLE SEND PERMISSION":"ENABLE READ ACCESS")+'</span>'):'<span class="integration-state warn">SETUP REQUIRED</span>';
+   return '<article class="integration-card"><div class="integration-icon">'+(service==="calendar"?"▦":"✉")+'</div><div class="integration-info"><b>'+label+'</b><small>'+detail+'</small><em>'+(isSend?"SEND-ONLY OAUTH SCOPE · APPROVAL REQUIRED":"READ-ONLY PERMISSION · NO WRITE ACCESS")+'</em></div>'+action+'</article>';
+  }).join(""););
   if(!data.storageReady)root.insertAdjacentHTML("beforeend",'<div class="empty-state">PostgreSQL is required for secure OAuth state and token storage.</div>');
   if(!data.configured)root.insertAdjacentHTML("beforeend",'<div class="integration-help">Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and ULTRON_TOKEN_ENCRYPTION_KEY in Render. See <a href="https://github.com/gamingwithmahi/ultron-ai/blob/main/docs/GOOGLE_OAUTH.md" target="_blank" rel="noopener">Google setup guide ↗</a>.</div>');
  }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
+$("google-integrations")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-google-send-verify]");if(!button)return;
+ button.disabled=true;button.textContent="VERIFYING…";
+ try{const result=await api("/api/integrations/google/gmail-send/verify");toast(result.verified?"GMAIL SEND SCOPE VERIFIED · APPROVAL REQUIRED":"GMAIL SEND VERIFICATION FAILED");await loadGoogleIntegrations()}catch(error){toast(error.message)}finally{button.disabled=false;button.textContent="VERIFY SEND SCOPE"}
+});
 $("google-integrations")?.addEventListener("click",async event=>{
  const button=event.target.closest("[data-google-disconnect]");if(!button)return;
  if(!confirm("Disconnect "+button.dataset.googleDisconnect+" from ULTRON?"))return;
