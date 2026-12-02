@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express=require("express"),helmet=require("helmet"),rateLimit=require("express-rate-limit"),path=require("path"),fs=require("fs"),crypto=require("crypto");
 const {generateAssistantReply}=require("./lib/ai-provider");
+const multiAgentRuntime=require("./lib/multi-agent-runtime");
 const visionProvider=require("./lib/vision-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
@@ -48,6 +49,7 @@ app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptS
 app.use(express.json({limit:"24kb"}));app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store");next()});app.use("/api",rateLimit({windowMs:15*60*1000,limit:600,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"API rate limit reached. Please wait briefly and retry.",code:"API_RATE_LIMITED"})}));
 const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-7",legacyHeaders:false,message:{error:"Too many authentication attempts. Try again later."}});
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
+const agentRunLimiter=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Agent run limit reached. Try again later.",code:"AGENT_RUN_RATE_LIMITED"})});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
 async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
@@ -254,6 +256,22 @@ app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
  if(plan.error)return r.status(400).json({error:plan.error});
  audit("agents.plan_created","Multi-agent plan proposal created: "+plan.goal.slice(0,100));
  r.status(201).json({plan});
+});
+
+
+app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter,async(q,r)=>{
+ const validated=multiAgentRuntime.validateGoal(q.body&&q.body.goal);
+ if(!validated.ok)return r.status(400).json({error:validated.error,code:"AGENT_GOAL_INVALID"});
+ if(!process.env.GEMINI_API_KEY&&!process.env.OPENAI_API_KEY)return r.status(503).json({error:"AI provider is not configured. Add the provider key privately in Render Environment.",code:"AGENT_PROVIDER_NOT_CONFIGURED"});
+ try{
+  const result=await multiAgentRuntime.runMultiAgentTask({goal:validated.goal,generateReply:generateAssistantReply});
+  if(result.error)return r.status(502).json({error:result.error,agents:result.agents||[],code:"AGENT_RUN_FAILED"});
+  audit("agents.run_completed","Internal specialist analysis "+result.status+" ("+result.id+")");
+  r.set("Cache-Control","no-store");r.json({run:result});
+ }catch(error){
+  console.warn(JSON.stringify({event:"ultron_agent_run_failure",category:"internal_provider_error"}));
+  r.status(502).json({error:"Specialist analysis could not be completed. Check the AI provider and retry.",code:"AGENT_RUN_FAILED"});
+ }
 });
 
 app.get("/api/agents",auth,async(_q,r)=>{

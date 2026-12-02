@@ -550,10 +550,23 @@ $("proactivity-settings-form")?.addEventListener("submit",async event=>{
  const payload={enabled:form.elements.enabled.checked,cpuThresholdPercent:Number(form.elements.cpuThresholdPercent.value),heapThresholdPercent:Number(form.elements.heapThresholdPercent.value),databaseLatencyThresholdMs:Number(form.elements.databaseLatencyThresholdMs.value),cooldownMinutes:Number(form.elements.cooldownMinutes.value)};
  try{await api("/api/proactivity",{method:"PATCH",body:JSON.stringify(payload)});await loadProactivity();toast("PROACTIVE MONITOR SETTINGS SAVED")}catch(error){toast(error.message)}
 });
+let currentAgentGoal="";
 $("agent-plan-form")?.addEventListener("submit",async event=>{
- event.preventDefault();const form=event.currentTarget,root=$("agent-plan-result");
+ event.preventDefault();const form=event.currentTarget,root=$("agent-plan-result"),runButton=$("agent-run-btn");
+ currentAgentGoal=form.elements.goal.value.trim();runButton.disabled=true;$("agent-run-output").textContent="Create a plan, then run the specialist analysis.";
  root.textContent="BUILDING SPECIALIST WORK PLAN…";
- try{const data=await api("/api/agents/plan",{method:"POST",body:JSON.stringify({goal:form.elements.goal.value,maxSteps:4})}),plan=data.plan;
- root.textContent=plan.steps.map((step,index)=>(index+1)+". "+step.title+" — "+step.agent.toUpperCase()+"\nOutput: "+step.output+"\nDepends on: "+(step.dependsOn.join(", ")||"None")).join("\n\n")+"\n\nSTATUS: PROPOSAL ONLY · EXECUTION DISABLED";
- }catch(error){root.textContent="PLAN CREATION FAILED · "+error.message}
+ try{const data=await api("/api/agents/plan",{method:"POST",body:JSON.stringify({goal:currentAgentGoal,maxSteps:4})}),plan=data.plan;
+ root.textContent=plan.steps.map((step,index)=>(index+1)+". "+step.title+" — "+step.agent.toUpperCase()+"\nOutput: "+step.output+"\nDepends on: "+(step.dependsOn.join(", ")||"None")).join("\n\n")+"\n\nSTATUS: PLAN READY · AI RUN AVAILABLE";
+ runButton.disabled=false;
+ }catch(error){currentAgentGoal="";root.textContent="PLAN CREATION FAILED · "+error.message}
+});
+$("agent-run-btn")?.addEventListener("click",async()=>{
+ const button=$("agent-run-btn"),root=$("agent-run-output");if(!currentAgentGoal)return;
+ button.disabled=true;root.textContent="RUNNING RESEARCH + CODING + SECURITY AGENTS IN PARALLEL…";
+ try{
+  const data=await api("/api/agents/run",{method:"POST",body:JSON.stringify({goal:currentAgentGoal})}),run=data.run;
+  const reports=run.agents.map(agent=>agent.name+" · "+agent.status.toUpperCase()+"\n"+(agent.result||agent.error||"No report")).join("\n\n");
+  root.textContent="RUN "+run.id+" · "+run.status.toUpperCase()+"\n\n"+reports+"\n\nCOORDINATOR · "+run.coordinator.status.toUpperCase()+"\n"+run.coordinator.result+"\n\nSAFETY: NO TOOLS · NO CODE CHANGES · NO EXTERNAL ACTIONS";
+ }catch(error){root.textContent="AGENT RUN FAILED · "+error.message}
+ finally{button.disabled=false}
 });

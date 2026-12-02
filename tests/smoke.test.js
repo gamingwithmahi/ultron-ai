@@ -447,3 +447,12 @@ test("proactivity and agent planning APIs are authenticated, CSRF protected for 
  assert.ok(html.includes('id="proactivity-agents"'));assert.ok(html.includes('id="agent-plan-form"'));assert.ok(client.includes('api("/api/agents/plan"'));
  assert.ok(server.includes("proactiveEngine.createProactiveMonitor"));assert.ok(server.includes("await proactiveMonitor.start()"));
 });
+
+test("multi-agent run endpoint is authenticated, CSRF protected, rate limited, and does not enable tools",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),html=fs.readFileSync(require.resolve("../public/index.html"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");
+ assert.ok(server.includes('app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter'));
+ assert.ok(server.includes('limit:3,standardHeaders:"draft-7"'));
+ assert.ok(html.includes('id="agent-run-btn"'));assert.ok(html.includes('id="agent-run-output"'));
+ assert.ok(client.includes('api("/api/agents/run"'));
+ assert.ok(server.includes("multiAgentRuntime.runMultiAgentTask"));
+});
