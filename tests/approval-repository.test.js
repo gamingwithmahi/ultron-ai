@@ -257,3 +257,37 @@ test("execution outcome validates outcome and never persists untrusted provider 
  const invalid=await repository.finalizeApprovedAction({connect:async()=>({query:async()=>({rowCount:0,rows:[]}),release(){}})},{id:"x",actionDigest:"d".repeat(64),outcome:"retry"});
  assert.equal(invalid.ok,false);assert.equal(invalid.status,400);
 });
+
+
+test("one-time external action claim rejects an expired approval even when it was previously approved",async()=>{
+ const createdAt=new Date("2026-12-01T12:00:00.000Z");
+ const reviewedAt=new Date("2026-12-02T12:00:00.000Z");
+ const now=new Date("2026-12-10T12:00:00.000Z");
+ const session="session-alpha";
+ const item=policy.createApprovalRecord({title:"Send exact email",details:"Review the exact recipient and message before sending.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},createdAt,"operator",session).value;
+ policy.reviewApproval(item,"approved",reviewedAt,"operator","operator",session);
+ const digest=repository.externalActionDigest(item);
+ let claimInsertCalled=false;
+ const client={query:async(sql)=>{if(sql.includes("SELECT payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:3}]};if(sql.includes("INSERT INTO ultron_external_action_claims"))claimInsertCalled=true;return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest,now});
+ assert.equal(result.ok,false);
+ assert.equal(result.status,409);
+ assert.match(result.error,/authorization window has expired/i);
+ assert.equal(claimInsertCalled,false);
+});
+
+test("one-time external action claim fails closed when approval expiry is missing or malformed",async()=>{
+ const createdAt=new Date("2026-12-02T12:00:00.000Z");
+ const session="session-alpha";
+ const item=policy.createApprovalRecord({title:"Send exact email",details:"Review the exact recipient and message before sending.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},createdAt,"operator",session).value;
+ policy.reviewApproval(item,"approved",createdAt,"operator","operator",session);
+ item.expiresAt="not-a-date";
+ const digest=repository.externalActionDigest(item);
+ let claimInsertCalled=false;
+ const client={query:async(sql)=>{if(sql.includes("SELECT payload,revision FROM ultron_approvals"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:3}]};if(sql.includes("INSERT INTO ultron_external_action_claims"))claimInsertCalled=true;return{rowCount:1,rows:[]}},release(){}};
+ const result=await repository.claimApprovedAction({connect:async()=>client},{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest,now:createdAt});
+ assert.equal(result.ok,false);
+ assert.equal(result.status,409);
+ assert.match(result.error,/authorization window has expired/i);
+ assert.equal(claimInsertCalled,false);
+});

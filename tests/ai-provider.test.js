@@ -140,7 +140,7 @@ test("Gemini maps authentication, quota and upstream errors safely", async () =>
         error.status === expected && pattern.test(error.message) && (status === 400 ? error.message.includes("private provider detail") : !error.message.includes("private provider detail")));
     }
     global.fetch = async () => { const error = new Error("private socket detail"); error.name = "TimeoutError"; throw error; };
-    await assert.rejects(generateAssistantReply([]), error => error.status === 504 && /taking too long/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test timeout" }]), error => error.status === 504 && /taking too long/.test(error.message));
   });
   global.fetch = previousFetch;
 });
@@ -149,9 +149,9 @@ test("Gemini rejects empty candidate output and bounds provider responses", asyn
   const previousFetch = global.fetch;
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key" }, async () => {
     global.fetch = async () => new Response(JSON.stringify({ candidates: [] }), { status: 200 });
-    await assert.rejects(generateAssistantReply([]), error => error.status === 502 && /no text output/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test empty output" }]), error => error.status === 502 && /no text output/.test(error.message));
     global.fetch = async () => new Response("x".repeat(1024 * 1024 + 1), { status: 200 });
-    await assert.rejects(generateAssistantReply([]), error => error.status === 502 && /size/.test(error.message));
+    await assert.rejects(generateAssistantReply([{ role: "user", content: "test oversized output" }]), error => error.status === 502 && /size/.test(error.message));
   });
   global.fetch = previousFetch;
 });
@@ -203,4 +203,52 @@ test("ULTRON is instructed to infer up to half of an unclear request from contex
       assert.match(instructions, /never use inferred intent as consent/);
     } finally { global.fetch = previousFetch; }
   });
+});
+
+
+test("offline mode routes exclusively to loopback Ollama and never falls back to cloud", async () => {
+  const previousFetch = global.fetch;
+  await withEnv({
+    AI_MODE: "offline", AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "must-not-be-used",
+    ULTRON_OLLAMA_URL: "http://127.0.0.1:11434",
+    ULTRON_LOCAL_MODEL: "qwen2.5:3b"
+  }, async () => {
+    let seen;
+    global.fetch = async (url, options) => {
+      seen = { url: String(url), body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({ done: true, message: { content: "Offline reply" } }), { status: 200 });
+    };
+    try {
+      const result = await generateAssistantReply([{ role: "user", content: "Hello" }], "local context");
+      assert.equal(result.text, "Offline reply");
+      assert.equal(result.provider, "ollama-local");
+      assert.equal(seen.url, "http://127.0.0.1:11434/api/chat");
+      assert.equal(seen.body.stream, false);
+      assert.equal(seen.body.messages[0].role, "system");
+      assert.match(seen.body.messages[0].content, /local context/);
+    } finally { global.fetch = previousFetch; }
+  });
+});
+
+test("offline mode rejects public Ollama endpoints without making a network request", async () => {
+  const previousFetch = global.fetch;
+  await withEnv({ AI_MODE: "offline", ULTRON_OLLAMA_URL: "https://example.com", ULTRON_LOCAL_MODEL: "qwen2.5:3b" }, async () => {
+    let called = false;
+    global.fetch = async () => { called = true; throw new Error("must not call network"); };
+    try {
+      await assert.rejects(generateAssistantReply([{ role: "user", content: "Hello" }]), /loopback/);
+      assert.equal(called, false);
+    } finally { global.fetch = previousFetch; }
+  });
+});
+
+test("Gemini normalization preserves a valid user-first history after truncation", () => {
+  const messages = [];
+  for (let i = 0; i < 13; i++) messages.push({ role: i % 2 === 0 ? "user" : "assistant", content: "message-" + i });
+  const normalized = normalizeGeminiMessages(messages);
+  assert.equal(normalized.length, 11);
+  assert.equal(normalized[0].role, "user");
+  assert.equal(normalized[0].parts[0].text, "message-2");
+  assert.equal(normalized.at(-1).role, "user");
 });
