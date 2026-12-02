@@ -73,7 +73,7 @@ class WakeWordForegroundService : Service() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { retryAttempt = 0 }
+                    override fun onReadyForSpeech(params: Bundle?) = Unit
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -87,6 +87,7 @@ class WakeWordForegroundService : Service() {
                         if (heard) {
                             onWakePhraseDetected()
                         } else {
+                            retryAttempt = 0 // A completed recognition cycle resets consecutive error backoff.
                             scheduleNextListeningCycle()
                         }
                     }
