@@ -3,6 +3,7 @@ const express=require("express"),helmet=require("helmet"),rateLimit=require("exp
 const {generateAssistantReply}=require("./lib/ai-provider");
 const multiAgentRuntime=require("./lib/multi-agent-runtime");
 const agentJobQueue=require("./lib/agent-job-queue");
+const agentMemory=require("./lib/agent-memory");
 const visionProvider=require("./lib/vision-provider");
 const {synthesizeSpeech}=require("./lib/elevenlabs-provider");
 const httpSafety=require("./lib/http-safety");
@@ -260,6 +261,43 @@ app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
 });
 
 
+app.get("/api/agents/memory",auth,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent Learning Memory requires PostgreSQL."});
+ const owner=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const status=["pending_review","approved","rejected"].includes(q.query.status)?q.query.status:"pending_review";
+ const result=await pool.query("SELECT id,source_run_id,title,content,review_status,review_completeness,created_at,updated_at,reviewed_at,expires_at FROM ultron_agent_memories WHERE owner_session_hash=$1 AND review_status=$2 ORDER BY created_at DESC LIMIT 30",[owner,status]);
+ r.set("Cache-Control","no-store");r.json({memories:result.rows,status});
+});
+app.patch("/api/agents/memory/:id",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent Learning Memory requires PostgreSQL."});
+ const owner=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex"),validated=agentMemory.validateEdit(q.body||{});
+ if(validated.error)return r.status(400).json({error:validated.error});
+ const values=validated.value,updated=await pool.query("UPDATE ultron_agent_memories SET title=COALESCE($3,title),content=COALESCE($4,content),updated_at=NOW() WHERE id=$1 AND owner_session_hash=$2 AND review_status='pending_review' RETURNING id,title,content,review_status,source_run_id,review_completeness,created_at,updated_at",[q.params.id,owner,values.title||null,values.content||null]);
+ if(!updated.rowCount)return r.status(404).json({error:"Pending Agent memory not found."});
+ audit("agent_memory.edited","Pending Agent learning memory edited");await persist();r.json({memory:updated.rows[0]});
+});
+app.post("/api/agents/memory/:id/approve",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent Learning Memory requires PostgreSQL."});
+ const owner=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const updated=await pool.query("UPDATE ultron_agent_memories SET review_status='approved',reviewed_at=NOW(),updated_at=NOW(),expires_at=NOW()+INTERVAL '90 days' WHERE id=$1 AND owner_session_hash=$2 AND review_status='pending_review' RETURNING id,title,review_status,reviewed_at,expires_at",[q.params.id,owner]);
+ if(!updated.rowCount)return r.status(409).json({error:"Only your pending Agent memory can be approved."});
+ audit("agent_memory.approved","Operator approved an Agent learning memory");await persist();r.json({memory:updated.rows[0],retrievalEnabled:true});
+});
+app.post("/api/agents/memory/:id/reject",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent Learning Memory requires PostgreSQL."});
+ const owner=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const updated=await pool.query("UPDATE ultron_agent_memories SET review_status='rejected',reviewed_at=NOW(),updated_at=NOW() WHERE id=$1 AND owner_session_hash=$2 AND review_status='pending_review' RETURNING id,review_status",[q.params.id,owner]);
+ if(!updated.rowCount)return r.status(409).json({error:"Only your pending Agent memory can be rejected."});
+ audit("agent_memory.rejected","Operator rejected an Agent learning memory");await persist();r.json({memory:updated.rows[0]});
+});
+app.delete("/api/agents/memory/:id",auth,checkCsrf,async(q,r)=>{
+ if(!pool)return r.status(503).json({error:"Agent Learning Memory requires PostgreSQL."});
+ const owner=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
+ const removed=await pool.query("DELETE FROM ultron_agent_memories WHERE id=$1 AND owner_session_hash=$2 RETURNING id",[q.params.id,owner]);
+ if(!removed.rowCount)return r.status(404).json({error:"Agent memory not found."});
+ audit("agent_memory.deleted","Agent learning memory permanently deleted by operator");await persist();r.json({deleted:true});
+});
+
 app.get("/api/agents/runs",auth,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Durable Agent Runs require PostgreSQL.",code:"AGENT_RUNS_REQUIRE_POSTGRES"});
  const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
@@ -282,7 +320,8 @@ app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter,async(q,r)=>{
  if(!pool)return r.status(503).json({error:"Durable Agent Runs require PostgreSQL. No in-memory fallback is used.",code:"AGENT_RUNS_REQUIRE_POSTGRES"});
  const ownerSessionHash=crypto.createHash("sha256").update(String(q.sessionId||"")).digest("hex");
  try{
-  const queued=await agentJobQueue.enqueueAgentRun(pool,{goal:validated.goal,ownerSessionHash,idempotencyKey:q.get("Idempotency-Key")});
+  const learningMemoryEnabled=privacyPolicy.normalizePrivacySettings(store.privacySettings).agentLearningMemoryEnabled===true;
+  const queued=await agentJobQueue.enqueueAgentRun(pool,{goal:validated.goal,ownerSessionHash,idempotencyKey:q.get("Idempotency-Key"),learningMemoryEnabled});
   if(!queued.ok)return r.status(queued.status).json({error:queued.error,code:queued.status===409?"AGENT_IDEMPOTENCY_CONFLICT":"AGENT_QUEUE_REJECTED"});
   if(!queued.replayed){audit("agents.run_queued","Durable internal Agent run queued ("+queued.job.id+")");notify("agent_job","Specialist analysis queued","ULTRON will process this internal analysis in the background.");await persist()}
   r.set("Cache-Control","no-store");r.status(queued.replayed?200:202).json({job:queued.job,replayed:queued.replayed===true,executionEnabled:false,externalActionsEnabled:false});

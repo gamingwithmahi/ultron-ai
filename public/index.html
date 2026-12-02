@@ -110,6 +110,7 @@
         <div class="privacy-intro"><b>Your data stays under your control.</b><p>Optional access starts disabled. Turn on only the data categories and capabilities you want ULTRON to use. Changes are saved to the server and recorded in the audit trail.</p></div>
         <form id="privacy-settings-form" class="privacy-settings-grid">
           <label class="privacy-setting"><span><b>Save new memory records</b><small>Allow new personal knowledge records to be saved in ULTRON memory. Existing records can still be reviewed or deleted.</small></span><input type="checkbox" name="memoryStorageEnabled"></label>
+          <label class="privacy-setting"><span><b>Agent Learning Memory</b><small>Allow fully reviewed Agent runs to propose learning notes. Every note requires your approval before future Agent runs can use it. Approved notes expire after 90 days.</small></span><input type="checkbox" name="agentLearningMemoryEnabled"></label>
           <label class="privacy-setting"><span><b>Personal memory context</b><small>Allow ULTRON to retrieve saved memory records when answering your requests. This does not delete stored memories.</small></span><input type="checkbox" name="assistantMemoryContextEnabled"></label>
           <label class="privacy-setting"><span><b>Tasks & approval context</b><small>Allow task and approval details to be included in AI context and assistant planning.</small></span><input type="checkbox" name="taskAndApprovalContextEnabled"></label>
           <label class="privacy-setting"><span><b>Conversation history context</b><small>Send recent messages for continuity. When off, only your latest message is sent to the AI provider.</small></span><input type="checkbox" name="conversationHistoryContextEnabled"></label>
@@ -184,6 +185,11 @@
    <div id="agent-plan-result" class="executive-decision" aria-live="polite">Research, coding, security and coordinator roles will prepare a proposal. No agents execute external actions.</div>
    <div id="agent-run-output" class="executive-decision" aria-live="polite">Create a plan first, then queue the durable AI specialist analysis. Results are stored in PostgreSQL for this operator session.</div>
    <div id="agent-run-history" class="job-list" aria-live="polite"><div class="empty-state">Recent Agent runs will appear here.</div></div>
+   <section class="agent-learning-panel" aria-labelledby="agent-learning-title">
+    <div class="panel-head"><div><span class="eyebrow">HUMAN-VERIFIED AGENT LEARNING</span><h3 id="agent-learning-title">Agent Memory <span>Review Queue</span></h3></div><button class="secondary-button compact-button" id="agent-memory-refresh" type="button">↻ REFRESH</button></div>
+    <p class="workspace-note">Only fully completed runs with all three specialists, both peer reviewers and the Coordinator completed can propose a note. Proposals stay pending until you approve them. Approval enables reference-only retrieval; it never enables tools or external actions.</p>
+    <div id="agent-memory-list" class="workspace-list"><div class="empty-state">Enable Agent Learning Memory in Privacy Controls to begin.</div></div>
+   </section>
   </form>
  </div>
  <small class="workspace-note">Proactive alerts currently monitor ULTRON server CPU, Node.js heap and configured database health only. No microphone, camera, location or third-party sensor is monitored. Agent runs are processed by the PostgreSQL background worker. Results are retained in the job queue. Agents cannot execute code or external actions; provider usage may incur charges according to your selected AI account.</small>
