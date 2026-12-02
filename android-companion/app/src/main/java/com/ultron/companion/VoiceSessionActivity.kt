@@ -34,6 +34,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var result: TextView
     private lateinit var listenButton: Button
     private lateinit var languageButton: Button
+    private lateinit var voiceButton: Button
+    private var selectedVoiceName: String? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -48,6 +50,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selectedLanguage = savedInstanceState?.getString(STATE_LANGUAGE) ?: LANG_BENGALI
+        selectedVoiceName = getSharedPreferences(VOICE_PREFS, MODE_PRIVATE).getString(VOICE_PREF_NAME, null)
         tts = TextToSpeech(this, this)
         render()
         updateAvailability()
@@ -79,8 +82,14 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         languageButton = Button(this).apply {
             setOnClickListener {
                 selectedLanguage = if (selectedLanguage == LANG_BENGALI) LANG_ENGLISH else LANG_BENGALI
+                selectedVoiceName = null
                 updateLanguageLabel()
+                updateVoiceLabel()
             }
+        }
+        voiceButton = Button(this).apply {
+            text = "SELECT INSTALLED OFFLINE VOICE"
+            setOnClickListener { showLocalVoiceChoices() }
         }
         listenButton = Button(this).apply {
             text = "START LISTENING"
@@ -134,6 +143,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             }, match())
             addView(status, match())
             addView(languageButton, match())
+            addView(voiceButton, match())
             addView(listenButton, match())
             addView(transcript, match())
             addView(result, match())
@@ -346,9 +356,11 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val locale = if (selectedLanguage == LANG_BENGALI) Locale("bn", "BD") else Locale.US
-        val localVoice = engine.voices
+        val localVoices = engine.voices
             ?.filterNot { it.isNetworkConnectionRequired }
-            ?.firstOrNull { it.locale.language == locale.language }
+            ?.filter { it.locale.language == locale.language }
+            .orEmpty()
+        val localVoice = localVoices.firstOrNull { it.name == selectedVoiceName } ?: localVoices.firstOrNull()
         if (localVoice == null) {
             status.text = if (selectedLanguage == LANG_BENGALI) {
                 "No offline Bengali voice is installed. ULTRON will not switch to a network voice."
@@ -370,6 +382,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(statusCode: Int) {
         ttsReady = statusCode == TextToSpeech.SUCCESS
         if (!ttsReady && ::status.isInitialized) status.text = "Text-to-Speech is unavailable on this device."
+        if (ttsReady && ::voiceButton.isInitialized) updateVoiceLabel()
     }
 
     private fun stopRecognition() {
@@ -439,6 +452,8 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     companion object {
         private const val REQUEST_MICROPHONE = 810
         private const val STATE_LANGUAGE = "voice_language"
+        private const val VOICE_PREFS = "ultron_voice_preferences"
+        private const val VOICE_PREF_NAME = "selected_offline_voice"
         private const val MAX_TRANSCRIPT_CHARS = 2000
         private const val LANG_BENGALI = "bn"
         private const val LANG_ENGLISH = "en"

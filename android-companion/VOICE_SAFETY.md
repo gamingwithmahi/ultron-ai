@@ -20,3 +20,10 @@ Anything outside the allowlist—including sending messages, deleting files, mon
 7. Work without a cloud API for local commands; disclose separately when audio/text is sent to an external provider.
 
 This policy is only the first safety layer. No platform action is connected to it yet.
+
+
+## Android-to-Gemini voice handoff
+The companion uses Android on-device speech recognition for push-to-talk. A user may explicitly choose **Review Transcript in Gemini Chat**; the companion opens the authenticated ULTRON web app with the transcript in a URL fragment (not a query string or HTTP request body). The web app strips the fragment, requires the Voice Input & Output privacy setting to be enabled, and places the text in the chat draft only. The operator must review and press Send. Audio is not uploaded by the companion and the transcript is not auto-submitted.
+
+## Offline text-to-speech selection
+The companion lists only installed, non-network Android TTS voices for the selected language. Voice names and any male/female variants depend on the device's TTS provider; ULTRON does not infer gender or download a voice. A selected voice name is stored locally in app preferences.

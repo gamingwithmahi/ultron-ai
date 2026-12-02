@@ -36,7 +36,7 @@ class PrivacyCenterActivity : Activity() {
         section(content, "OVERLAY",
             "The floating assistant bubble is optional and requires the Android Display over other apps permission. It only opens ULTRON and can be stopped from the app. It does not capture screen content.")
         section(content, "DEVICE HEALTH",
-            "Battery, RAM, ULTRON app files/cache size, app-private storage availability and uptime are read locally on demand through public Android APIs. No additional permission or cloud telemetry is used.")
+            "Battery, RAM, ULTRON app files/cache size, app-private storage availability and uptime are read locally on demand through public Android APIs. A separate credential-free HTTPS health check reports server status and latency only; local device metrics and identifiers are never uploaded.")
         section(content, "NOTIFICATIONS",
             "Notification access is optional and user-controlled in Android Settings. The current foundation stores limited event metadata for explicitly allowlisted non-sensitive apps. It never reads message content, sender, OTP, actions or attachments. Financial and credential-related apps are blocked.")
         section(content, "COMMAND SAFETY",

@@ -29,8 +29,9 @@ import android.widget.TextView
 import java.util.Locale
 
 /**
- * Read-only local device health and permission diagnostics. No identifiers, network probes,
- * installed-app inventory, location, contacts or telemetry upload.
+ * Read-only local device health and permission diagnostics. No identifiers, installed-app
+ * inventory, location, contacts or device telemetry upload. A minimal HTTPS health check
+ * reports server reachability and latency only.
  */
 class DeviceTelemetryActivity : Activity() {
     private lateinit var report: TextView
