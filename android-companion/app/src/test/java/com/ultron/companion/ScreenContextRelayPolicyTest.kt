@@ -16,4 +16,36 @@ class ScreenContextRelayPolicyTest {
         assertFalse(ScreenContextRelayPolicy.isShareable(" "))
         assertTrue(ScreenContextRelayPolicy.isShareable("Reviewed screen text"))
     }
+
+    @Test fun sharingRequiresCurrentExplicitPermissionAndAllowlist() {
+        val now = 100_000L
+        assertTrue(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.reader", setOf("com.example.reader"), true, now - 1_000L, now
+        ))
+        assertFalse(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.reader", setOf("com.example.reader"), false, now - 1_000L, now
+        ))
+        assertFalse(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.reader", emptySet(), true, now - 1_000L, now
+        ))
+    }
+
+    @Test fun sharingRejectsExpiredFutureOrSensitiveSourceSnapshots() {
+        val now = 100_000L
+        assertFalse(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.reader", setOf("com.example.reader"), true, now - 60_001L, now
+        ))
+        assertFalse(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.reader", setOf("com.example.reader"), true, now + 1L, now
+        ))
+        assertFalse(ScreenContextRelayPolicy.isAuthorizedToShare(
+            "com.example.bank", setOf("com.example.bank"), true, now - 1L, now
+        ))
+    }
+
+    @Test fun shareableTextRejectsControlCharacters() {
+        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\\u0000text"))
+        assertFalse(ScreenContextRelayPolicy.isShareable("Visible\\ntext"))
+        assertTrue(ScreenContextRelayPolicy.isShareable("Visible screen text"))
+    }
 }

@@ -15,5 +15,25 @@ object ScreenContextRelayPolicy {
             .replace(longNumeric, "[REDACTED NUMBER]")
     }
 
-    fun isShareable(input: String): Boolean = input.isNotBlank() && input.length <= MAX_CHARS
+    fun isShareable(input: String): Boolean =
+        input.isNotBlank() &&
+            input.length <= MAX_CHARS &&
+            input.none { it.isISOControl() }
+
+    /**
+     * Re-check authorization at the moment of sharing, not only when the preview screen opens.
+     * Revoking the allowlist or preview toggle immediately invalidates an already-open review.
+     */
+    fun isAuthorizedToShare(
+        packageName: String,
+        allowedPackages: Set<String>,
+        previewEnabled: Boolean,
+        capturedAt: Long,
+        now: Long = System.currentTimeMillis()
+    ): Boolean =
+        previewEnabled &&
+            ScreenAssistPolicy.mayRead(packageName, allowedPackages) &&
+            capturedAt > 0L &&
+            now >= capturedAt &&
+            now - capturedAt <= 60_000L
 }

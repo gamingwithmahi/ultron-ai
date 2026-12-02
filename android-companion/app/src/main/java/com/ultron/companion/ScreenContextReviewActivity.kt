@@ -69,7 +69,7 @@ class ScreenContextReviewActivity : Activity() {
         root.addView(preview, match())
         shareButton = Button(this).apply {
             text = "REVIEW & OPEN ULTRON GEMINI CHAT"
-            isEnabled = snapshot != null && ScreenContextRelayPolicy.isShareable(redactedText)
+            isEnabled = snapshot != null && isCurrentShareAuthorized()
             setOnClickListener { confirmShare() }
         }
         root.addView(shareButton, match())
@@ -94,16 +94,44 @@ class ScreenContextReviewActivity : Activity() {
     }
 
     private fun confirmShare() {
-        if (!ScreenContextRelayPolicy.isShareable(redactedText) || sourcePackage.isBlank()) return
+        if (!isCurrentShareAuthorized()) {
+            revokePreview("Sharing blocked: screen preview permission was disabled, the app was removed from the allowlist, or the snapshot expired.")
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Share this screen context with ULTRON?")
             .setMessage("The reviewed, redacted text from $sourcePackage will be placed in your ULTRON web chat draft. It will not be sent until you review and press Send in the web app. Continue?")
-            .setPositiveButton("OPEN ULTRON CHAT") { _, _ -> openWebChatDraft() }
+            .setPositiveButton("OPEN ULTRON CHAT") { _, _ ->
+                if (isCurrentShareAuthorized()) openWebChatDraft()
+                else revokePreview("Sharing blocked because permission changed or the screen snapshot expired.")
+            }
             .setNegativeButton("CANCEL", null)
             .show()
     }
 
+    private fun isCurrentShareAuthorized(): Boolean {
+        val prefs = getSharedPreferences(ScreenAssistAccessibilityService.PREFS, MODE_PRIVATE)
+        return ScreenContextRelayPolicy.isShareable(redactedText) &&
+            ScreenContextRelayPolicy.isAuthorizedToShare(
+                packageName = sourcePackage,
+                allowedPackages = ScreenAssistAccessibilityService.allowedPackages(prefs),
+                previewEnabled = prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false),
+                capturedAt = capturedAt
+            )
+    }
+
+    private fun revokePreview(message: String) {
+        ScreenAssistTransientBuffer.clear()
+        redactedText = ""
+        shareButton.isEnabled = false
+        status.text = message
+    }
+
     private fun openWebChatDraft() {
+        if (!isCurrentShareAuthorized()) {
+            revokePreview("Sharing blocked because permission changed or the screen snapshot expired.")
+            return
+        }
         val payload = JSONObject()
             .put("version", 1)
             .put("packageName", sourcePackage)
@@ -121,6 +149,11 @@ class ScreenContextReviewActivity : Activity() {
         val target = Uri.parse("https://ultron-ai-5ivx.onrender.com/admin#screen-context=$encoded")
         try {
             startActivity(Intent(Intent.ACTION_VIEW, target))
+            // Clear the in-memory snapshot once the explicit handoff has succeeded.
+            ScreenAssistTransientBuffer.clear()
+            redactedText = ""
+            shareButton.isEnabled = false
+            status.text = "Opened ULTRON chat draft. Local screen context has been cleared from memory."
         } catch (_: ActivityNotFoundException) {
             status.text = "No browser is available to open ULTRON. Your screen text remains on this device."
         }
