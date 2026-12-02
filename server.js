@@ -516,6 +516,8 @@ app.post("/api/approvals",auth,checkCsrf,async(q,r)=>{
   committedAudit=saved.auditEvent||null;
   store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);
  }else{
+  const duplicate=store.approvals.find(x=>x.status==="pending"&&x.ownerId===item.ownerId&&x.ownerSessionId===item.ownerSessionId&&x.requestDigest===item.requestDigest&&!approvalPolicy.isExpired(x));
+  if(duplicate){r.set("Cache-Control","no-store");return r.status(200).json({approval:duplicate,replayed:true,duplicate:true,executionEnabled:false,executionStatus:"not_executed"});}
   const pending=store.approvals.filter(x=>x.status==="pending"&&!approvalPolicy.isExpired(x)).length;
   if(pending>=50)return r.status(429).json({error:"Approval queue limit reached. Review pending requests first."});
   store.approvals.unshift(item);store.approvals=store.approvals.slice(0,200);

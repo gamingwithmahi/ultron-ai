@@ -82,6 +82,25 @@ test("approval creation replays an identical idempotency key without inserting t
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO ultron_approvals")),false);
 });
 
+test("approval creation deduplicates identical pending requests without an idempotency header",async()=>{
+ const now=new Date();
+ const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},now,"operator","session").value;
+ const duplicate=structuredClone(item);duplicate.id="existing-request";
+ const calls=[];
+ const client={query:async(sql,params)=>{
+  calls.push({sql,params});
+  if(sql.includes("SELECT payload FROM ultron_approvals WHERE owner_id=") )return{rowCount:1,rows:[{payload:duplicate}]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const result=await repository.createApproval({connect:async()=>client},item,null);
+ assert.equal(result.ok,true);
+ assert.equal(result.replayed,true);
+ assert.equal(result.duplicate,true);
+ assert.equal(result.value.id,"existing-request");
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO ultron_approvals")),false);
+ assert.equal(calls.some(x=>x.sql.includes("approval.created")),false);
+});
+
 test("approval idempotency rejects reuse of a key with a different request digest",async()=>{
  const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},new Date(),"operator","session").value;
  const client={query:async sql=>sql.includes("SELECT request_hash,response,expires_at")?{rowCount:1,rows:[{request_hash:"f".repeat(64),response:item,expires_at:new Date(Date.now()+3600000)}]}:{rowCount:1,rows:[]},release(){}};
