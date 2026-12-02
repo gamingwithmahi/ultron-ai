@@ -600,8 +600,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle("Accessibility screen assist")
             .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
-                "
-Local Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
+                "\nLocal Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
             .setView(content)
             .setPositiveButton("ADD APP") { _, _ ->
                 val name = input.text.toString().trim()
@@ -655,11 +654,9 @@ Local Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KE
             return
         }
         val body = TextView(this).apply {
-            text = "Source: ${snapshot.packageName}\\nCaptured: " +
+            text = "Source: ${snapshot.packageName}\nCaptured: " +
                 android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
-                "
-
-" + snapshot.text
+                "\n\n" + snapshot.text
             textSize = 14f
             setTextColor(0xFFB8D7E5.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -901,9 +898,9 @@ Last source: $lastPackage")
         val isDefault = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
         status.text = if (isDefault) {
-            "PHONE MODULE: DEFAULT DIALER ENABLED\\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: DEFAULT DIALER ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
         } else {
-            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
         }
     }
 
