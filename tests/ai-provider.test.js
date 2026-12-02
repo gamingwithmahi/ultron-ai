@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { generateAssistantReply, extractText, GEMINI_TIMEOUT_MS } = require("../lib/ai-provider");
+const { generateAssistantReply, extractText, normalizeGeminiMessages, GEMINI_TIMEOUT_MS } = require("../lib/ai-provider");
 
 function withEnv(values, fn) {
   const previous = {};
@@ -67,28 +67,29 @@ test("Gemini defaults to the current supported Flash model", async () => {
   const previousFetch = global.fetch;
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key", GEMINI_MODEL: undefined }, async () => {
     global.fetch = async url => {
-      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
       return new Response(JSON.stringify({
-        modelVersion: "gemini-3.5-flash-lite",
+        modelVersion: "gemini-3.8-flash",
         candidates: [{ content: { parts: [{ text: "OK" }] } }]
       }), { status: 200 });
     };
     try {
       const result = await generateAssistantReply([{ role: "user", content: "Reply OK" }]);
       assert.equal(result.text, "OK");
-      assert.equal(result.model, "gemini-3.5-flash-lite");
+      assert.equal(result.model, "gemini-3.8-flash");
     } finally { global.fetch = previousFetch; }
   });
 });
 
-test("Gemini retries one temporary 503 with a short delay and requests low thinking", async () => {
+test("Gemini retries one temporary 503 with a short delay and uses conservative generation config", async () => {
   const previousFetch = global.fetch;
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key", GEMINI_MODEL: "gemini-test" }, async () => {
     let attempts = 0;
     global.fetch = async (_url, options) => {
       attempts++;
       const body = JSON.parse(options.body);
-      assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "LOW");
+      assert.equal(body.generationConfig.maxOutputTokens, 700);
+      assert.equal(Object.hasOwn(body.generationConfig, "thinkingConfig"), false);
       assert.equal(options.signal && typeof options.signal.aborted, "boolean");
       if (attempts === 1) return new Response(JSON.stringify({ error: { status: "UNAVAILABLE" } }), { status: 503 });
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Fast reply" }] } }] }), { status: 200 });
@@ -99,6 +100,24 @@ test("Gemini retries one temporary 503 with a short delay and requests low think
       assert.equal(attempts, 2);
     } finally { global.fetch = previousFetch; }
   });
+});
+
+
+test("Gemini normalizes malformed or repeated chat roles before sending history", () => {
+  const result = normalizeGeminiMessages([
+    { role: "assistant", content: "orphan assistant turn" },
+    { role: "user", content: " first " },
+    { role: "user", content: "second" },
+    { role: "assistant", content: "answer" },
+    { role: "assistant", content: "continued" },
+    { role: "user", content: "next" },
+    { role: "system", content: "ignore" },
+    { role: "user", content: "   " }
+  ]);
+  assert.deepEqual(result.map(item => item.role), ["user", "model", "user"]);
+  assert.equal(result[0].parts[0].text, "first\nsecond");
+  assert.equal(result[1].parts[0].text, "answer\ncontinued");
+  assert.equal(result.at(-1).parts[0].text, "next");
 });
 
 test("Gemini reports missing credentials without exposing secrets", async () => {
@@ -113,11 +132,12 @@ test("Gemini maps authentication, quota and upstream errors safely", async () =>
     for (const [status, expected, pattern] of [
       [401, 503, /rejected the configured API key/],
       [429, 429, /quota reached/],
+      [400, 400, /request validation failed/],
       [500, 502, /request failed/]
     ]) {
       global.fetch = async () => new Response(JSON.stringify({ error: { message: "private provider detail" } }), { status });
-      await assert.rejects(generateAssistantReply([]), error =>
-        error.status === expected && pattern.test(error.message) && !error.message.includes("private provider detail"));
+      await assert.rejects(generateAssistantReply([{role:"user",content:"test"}]), error =>
+        error.status === expected && pattern.test(error.message) && (status === 400 ? error.message.includes("private provider detail") : !error.message.includes("private provider detail")));
     }
     global.fetch = async () => { const error = new Error("private socket detail"); error.name = "TimeoutError"; throw error; };
     await assert.rejects(generateAssistantReply([]), error => error.status === 504 && /taking too long/.test(error.message));
