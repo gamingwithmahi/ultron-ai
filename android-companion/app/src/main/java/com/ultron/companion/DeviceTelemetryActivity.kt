@@ -2,6 +2,7 @@ package com.ultron.companion
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
