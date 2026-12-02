@@ -20,6 +20,7 @@ const approvalRepository=require("./lib/approval-repository");
 const auditRepository=require("./lib/audit-repository");
 const capabilityPolicy=require("./lib/capability-policy");
 const capabilityGuard=require("./lib/capability-guard");
+const systemControl=require("./lib/system-control");
 const systemHealth=require("./lib/system-health");
 const proactiveEngine=require("./lib/proactive-engine");
 const securityEvents=require("./lib/security-events");
@@ -43,7 +44,7 @@ const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
-const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings()},writeQueue=Promise.resolve();
+const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings(),systemControl:systemControl.normalizeControlState()},writeQueue=Promise.resolve();
 const pgSslMode=String(process.env.PGSSLMODE||"require").toLowerCase();
 if(!["verify-full","require","disable"].includes(pgSslMode))throw new Error("PGSSLMODE must be verify-full, require, or disable");
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:pgSslMode==="disable"?false:{rejectUnauthorized:pgSslMode==="verify-full"},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000}):null;
@@ -623,6 +624,26 @@ app.get("/api/security/capabilities",auth,(_q,r)=>{
  const matrix=capabilityPolicy.buildCapabilityMatrix({privacySettings:store.privacySettings});
  r.set("Cache-Control","no-store");r.json({matrix});
 });
+
+app.get("/api/system-control",auth,(_q,r)=>{
+ const control=systemControl.buildControlSnapshot(store.systemControl);
+ r.set("Cache-Control","no-store");r.json({control});
+});
+app.post("/api/system-control/request",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{
+ const result=systemControl.evaluateRequest({action:q.body&&q.body.action,target:q.body&&q.body.target,args:q.body&&q.body.args,state:store.systemControl});
+ audit("system_control.request", "Device-control request reviewed by policy: "+result.action+" ("+result.status+")");
+ await persist();
+ r.status(result.status==="blocked_unknown"||result.status==="hard_blocked"||result.status==="emergency_stopped"?403:202).json({request:result,recorded:true});
+});
+app.post("/api/system-control/emergency-stop",auth,checkCsrf,rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-7",legacyHeaders:false}),async(q,r)=>{
+ if(typeof (q.body&&q.body.enabled)!=="boolean")return r.status(400).json({error:"enabled must be a boolean"});
+ const previous=store.systemControl;
+ store.systemControl=systemControl.normalizeControlState({emergencyStop:q.body.enabled,changedAt:new Date().toISOString(),changedBy:"authenticated_operator",reason:q.body.enabled?"Operator activated Emergency Stop":"Operator manually resumed device-control proposals"});
+ audit(q.body.enabled?"system_control.emergency_stop":"system_control.emergency_resume",q.body.enabled?"Operator activated Emergency Stop":"Operator manually resumed device-control proposals");
+ try{await persist()}catch(error){store.systemControl=previous;store.audit.shift();throw error}
+ r.set("Cache-Control","no-store");r.json({ok:true,control:systemControl.buildControlSnapshot(store.systemControl)});
+});
+
 app.get("/api/security/center",auth,async(_q,r)=>{
  const expired=approvalPolicy.expirePendingApprovals(store.approvals);
  if(expired.length){for(const item of expired)audit("approval.expired","Approval expired: "+item.title);await persist()}
