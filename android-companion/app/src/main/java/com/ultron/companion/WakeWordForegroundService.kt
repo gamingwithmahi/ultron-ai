@@ -25,6 +25,7 @@ class WakeWordForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var active = false
+    private var retryAttempt = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,11 +62,18 @@ class WakeWordForegroundService : Service() {
 
     private fun startRecognition() {
         if (!active) return
+        // createOnDeviceSpeechRecognizer is API 31+. Keep minSdk 29 without
+        // silently falling back to a network-capable recognizer on older devices.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            stopForUnavailableOnDeviceRecognition()
+            return
+        }
         try {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = Unit
+                    override fun onReadyForSpeech(params: Bundle?) { retryAttempt = 0 }
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -103,8 +111,38 @@ class WakeWordForegroundService : Service() {
 
     private fun scheduleNextListeningCycle() {
         if (!active) return
+        retryAttempt += 1
+        if (!WakeWordRetryPolicy.shouldRetry(retryAttempt)) {
+            stopAfterRepeatedErrors()
+            return
+        }
+        val delay = WakeWordRetryPolicy.delayMillis(retryAttempt)
         handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ if (active) startRecognition() }, RESTART_DELAY_MS)
+        handler.postDelayed({ if (active) startRecognition() }, delay)
+    }
+
+    private fun stopForUnavailableOnDeviceRecognition() {
+        active = false
+        handler.removeCallbacksAndMessages(null)
+        recognizer?.destroy()
+        recognizer = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(NOTIFICATION_ID, buildNotification("On-device wake recognition is unavailable on this device."))
+        stopSelf()
+    }
+
+    private fun stopAfterRepeatedErrors() {
+        active = false
+        retryAttempt = 0
+        handler.removeCallbacksAndMessages(null)
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(NOTIFICATION_ID, buildNotification("Wake listening stopped after repeated recognition errors. Tap ULTRON to restart."))
+        stopSelf()
     }
 
     private fun onWakePhraseDetected() {
@@ -176,7 +214,20 @@ class WakeWordForegroundService : Service() {
         const val ACTION_STOP = "com.ultron.companion.WAKE_STOP"
         private const val CHANNEL_ID = "ultron_wake_word"
         private const val NOTIFICATION_ID = 7310
-        private const val RESTART_DELAY_MS = 650L
+        }
+}
+
+object WakeWordRetryPolicy {
+    const val MAX_ATTEMPTS = 5
+    private const val BASE_DELAY_MS = 650L
+    private const val MAX_DELAY_MS = 8_000L
+
+    fun shouldRetry(attempt: Int): Boolean = attempt in 1..MAX_ATTEMPTS
+
+    fun delayMillis(attempt: Int): Long {
+        if (attempt <= 0) return BASE_DELAY_MS
+        val multiplier = 1L shl (attempt - 1).coerceAtMost(10)
+        return (BASE_DELAY_MS * multiplier).coerceAtMost(MAX_DELAY_MS)
     }
 }
 
