@@ -953,7 +953,7 @@ class MainActivity : Activity() {
         val intent = Intent(this, WakeWordForegroundService::class.java).setAction(WakeWordForegroundService.ACTION_START)
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            showInfo("Wake-word listener started", "A persistent microphone notification is active. Say “Hey ULTRON”. Tap the notification to open ULTRON. Stop it from the dashboard or notification.")
+            showInfo("Wake-word listener started", "A persistent microphone notification is active. Say “Hey ULTRON”. When detected, tap the notification to begin a visible push-to-talk session. Stop listening from the app or notification.")
         }.onFailure {
             showInfo("Wake word unavailable", "Android blocked the foreground microphone service. No background listening was started.")
         }

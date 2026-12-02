@@ -54,6 +54,13 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         render()
         updateAvailability()
+        if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
+            intent.removeExtra(EXTRA_START_LISTENING)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                startVoiceSession()
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -491,6 +498,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     )
 
     companion object {
+        const val EXTRA_START_LISTENING = "com.ultron.companion.EXTRA_START_LISTENING"
         private const val REQUEST_MICROPHONE = 810
         private const val STATE_LANGUAGE = "voice_language"
         private const val VOICE_PREFS = "ultron_voice_preferences"

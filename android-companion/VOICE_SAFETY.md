@@ -27,3 +27,7 @@ The companion uses Android on-device speech recognition for push-to-talk. A user
 
 ## Offline text-to-speech selection
 The companion lists only installed, non-network Android TTS voices for the selected language. Voice names and any male/female variants depend on the device's TTS provider; ULTRON does not infer gender or download a voice. A selected voice name is stored locally in app preferences.
+
+
+## Wake phrase handoff
+When the foreground on-device recognizer detects the wake phrase, it stops microphone capture and posts a one-time notification. Tapping that notification is an explicit user gesture that opens the voice session and starts the next visible push-to-talk capture (subject to microphone permission). The wake phrase itself never sends a command or contacts Gemini.
