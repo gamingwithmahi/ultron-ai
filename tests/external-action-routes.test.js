@@ -13,7 +13,8 @@ test("external execution endpoint is authenticated, CSRF protected, rate limited
  assert.match(route,/if\(!pool\)/);
  assert.match(route,/executeApprovedExternalAction/);
  assert.match(route,/getGmailAccessToken:\(\)=>googleAccessToken\("gmail_send"\)/);
- assert.match(route,/whatsappOptIns\.findActiveOptIn/);\n assert.match(route,/googleWorkspaceSendAccessEnabled/);
+ assert.match(route,/whatsappOptIns\.findActiveOptIn/);
+ assert.match(route,/googleWorkspaceSendAccessEnabled/);
  assert.match(route,/whatsappCredentials:whatsappCloud\.config\(\),recipientOptInEvidence/);
 });
 
