@@ -122,6 +122,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         updateLanguageLabel()
+        updateVoiceLabel()
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -176,6 +177,45 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
         } else {
             "LANGUAGE: ENGLISH"
         }
+    }
+
+    private fun updateVoiceLabel() {
+        val selected = selectedVoiceName?.takeIf { name ->
+            tts?.voices?.any { it.name == name && !it.isNetworkConnectionRequired && it.locale.language == selectedLanguage } == true
+        }
+        voiceButton.text = if (selected == null) {
+            "VOICE: AUTOMATIC · ${selectedLanguage.uppercase(Locale.ROOT)}"
+        } else {
+            "VOICE: ${selected}"
+        }
+    }
+
+    private fun showLocalVoiceChoices() {
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            status.text = "Text-to-Speech is still initializing."
+            return
+        }
+        val choices = engine.voices.orEmpty()
+            .filter { !it.isNetworkConnectionRequired && it.locale.language == selectedLanguage }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+        if (choices.isEmpty()) {
+            status.text = "No installed offline voice is available for this language. Check Android Text-to-Speech settings."
+            return
+        }
+        val labels = choices.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose installed offline voice")
+            .setMessage("Only offline voices for the selected language are shown. Male/female variants appear only if your Android TTS provider exposes them.")
+            .setItems(labels) { _, which ->
+                selectedVoiceName = choices[which].name
+                getSharedPreferences(VOICE_PREFS, MODE_PRIVATE).edit()
+                    .putString(VOICE_PREF_NAME, selectedVoiceName).apply()
+                updateVoiceLabel()
+                status.text = "Selected offline voice: ${selectedVoiceName}"
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun updateAvailability() {
@@ -382,6 +422,7 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(statusCode: Int) {
         ttsReady = statusCode == TextToSpeech.SUCCESS
         if (!ttsReady && ::status.isInitialized) status.text = "Text-to-Speech is unavailable on this device."
+        if (ttsReady && ::voiceButton.isInitialized) updateVoiceLabel()
         if (ttsReady && ::voiceButton.isInitialized) updateVoiceLabel()
     }
 
