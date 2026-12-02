@@ -124,3 +124,12 @@ See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabl
 - Text is bounded and held temporarily in process RAM. The preview expires after 60 seconds without a fresh capture and is cleared on disable, service interruption or service destruction.
 - A local timestamp and character count may be stored as metadata; screen text itself is not persisted.
 - No LLM/cloud context relay or UI automation is implemented. The screen preview is a local inspection feature only.
+
+
+## Foreground wake-word session (experimental)
+- User must start it from the visible dashboard and grant microphone plus notification permission.
+- Android 12+ on-device SpeechRecognizer is required; no cloud/network recognizer fallback is used by ULTRON.
+- A persistent foreground-service notification shows that the microphone session is active and provides a Stop action.
+- Recognized phrase: “Hey ULTRON” or “Hello ULTRON”. After detection, microphone capture stops and a normal notification invites the user to open ULTRON.
+- Wake detection does not execute commands or trigger external actions. User must open the app and approve the next action.
+- Not a dedicated low-power DSP wake-word engine. Continuous recognizer restart may increase battery use and is subject to Android/OEM restrictions. Stop the session when not needed.

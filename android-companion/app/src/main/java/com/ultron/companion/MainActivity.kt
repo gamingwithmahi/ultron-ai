@@ -163,7 +163,18 @@ class MainActivity : Activity() {
             "Phone role",
             "Choose ULTRON as the default phone app only if you want to use its call interface."
         ), match())
-        content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())\n        content.addView(Button(this).apply { text = "APPROVAL CENTER · SCREEN ACTIONS"; setOnClickListener { startActivity(Intent(this@MainActivity, ApprovalCenterActivity::class.java)) } }, match())
+        content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())
+        content.addView(Button(this).apply {
+            text = "START VISIBLE WAKE-WORD LISTENER"
+            setOnClickListener { requestWakeWordStart() }
+        }, match())
+        content.addView(Button(this).apply {
+            text = "STOP WAKE-WORD LISTENER"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, WakeWordForegroundService::class.java).setAction(WakeWordForegroundService.ACTION_STOP))
+            }
+        }, match())
+        content.addView(Button(this).apply { text = "APPROVAL CENTER · SCREEN ACTIONS"; setOnClickListener { startActivity(Intent(this@MainActivity, ApprovalCenterActivity::class.java)) } }, match())
         content.addView(Button(this).apply {
             text = "DEVICE HEALTH & TELEMETRY"
             setOnClickListener { startActivity(Intent(this@MainActivity, DeviceTelemetryActivity::class.java)) }
@@ -224,7 +235,8 @@ class MainActivity : Activity() {
             VoiceCommand.SHOW_PRIVACY -> startActivity(Intent(this, PrivacyCenterActivity::class.java))
             VoiceCommand.HELP -> showInfo(
                 "Supported commands",
-                "English: show tasks, add task [title], remind me to [task] tomorrow at 9 am, open settings, privacy, help.\\nবাংলা: আমার কাজ, নতুন কাজ [নাম], আগামীকাল সকাল ৯টায় [কাজ], সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
+                "English: show tasks, add task [title], remind me to [task] tomorrow at 9 am, open settings, privacy, help.\
+বাংলা: আমার কাজ, নতুন কাজ [নাম], আগামীকাল সকাল ৯টায় [কাজ], সেটিংস খোলো, গোপনীয়তা সেটিংস, সাহায্য।"
             )
             VoiceCommand.UNKNOWN -> showInfo("Command blocked", "This command is not on the safe allowlist.")
         }
@@ -589,7 +601,8 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle("Accessibility screen assist")
             .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
-                "\nLocal Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
+                "
+Local Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
             .setView(content)
             .setPositiveButton("ADD APP") { _, _ ->
                 val name = input.text.toString().trim()
@@ -643,9 +656,12 @@ class MainActivity : Activity() {
             return
         }
         val body = TextView(this).apply {
-            text = "Source: ${snapshot.packageName}\nCaptured: " +
+            text = "Source: ${snapshot.packageName}
+Captured: " +
                 android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
-                "\n\n" + snapshot.text
+                "
+
+" + snapshot.text
             textSize = 14f
             setTextColor(0xFFB8D7E5.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -687,11 +703,17 @@ class MainActivity : Activity() {
         val count = prefs.getLong(NotificationIntelligence.KEY_COUNT, 0L)
         val lastPackage = prefs.getString(NotificationIntelligence.KEY_LAST_PACKAGE, "None") ?: "None"
         val summary = buildString {
-            append("Captured notification content: NONE\\n")
-            append("Only event counts for allowlisted apps are stored locally.\\n\\n")
+            append("Captured notification content: NONE\
+")
+            append("Only event counts for allowlisted apps are stored locally.\
+\
+")
             append("Allowed packages: ")
             append(if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", "))
-            append("\\n\\nEvents counted: $count\\nLast source: $lastPackage")
+            append("\
+\
+Events counted: $count\
+Last source: $lastPackage")
         }
 
         val packageInput = EditText(this).apply {
@@ -881,9 +903,13 @@ class MainActivity : Activity() {
         val isDefault = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
         status.text = if (isDefault) {
-            "PHONE MODULE: DEFAULT DIALER ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: DEFAULT DIALER ENABLED
+DEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS
+OTHER MODULES: NOT ACTIVE YET"
         } else {
-            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED\nDEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS\nOTHER MODULES: NOT ACTIVE YET"
+            "PHONE MODULE: OPTIONAL — DEFAULT DIALER NOT ENABLED
+DEVICE CONTROLS: SYSTEM SETTINGS SHORTCUTS
+OTHER MODULES: NOT ACTIVE YET"
         }
     }
 
@@ -900,6 +926,14 @@ class MainActivity : Activity() {
             finishPendingReminderPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
             return
         }
+        if (requestCode == REQUEST_WAKE_PERMISSION) {
+            val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (micGranted && notificationGranted) startWakeWordService()
+            else showInfo("Wake word not started", "Microphone and notification permissions are required. No background listening was started.")
+            return
+        }
         if (requestCode == REQUEST_CALL_PERMISSION) {
             val requestedNumber = pendingCallNumber
             pendingCallNumber = null
@@ -908,6 +942,32 @@ class MainActivity : Activity() {
             } else if (!requestedNumber.isNullOrBlank()) {
                 showInfo("Permission not granted", "No call was placed. You can use the system dialer instead.")
             }
+        }
+    }
+
+    private fun requestWakeWordStart() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            showInfo("On-device wake word unavailable", "This feature requires Android 12+ with an on-device speech recognition service. ULTRON will not use network recognition.")
+            return
+        }
+        val missing = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQUEST_WAKE_PERMISSION)
+            return
+        }
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        val intent = Intent(this, WakeWordForegroundService::class.java).setAction(WakeWordForegroundService.ACTION_START)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            showInfo("Wake-word listener started", "A persistent microphone notification is active. Say “Hey ULTRON”. Tap the notification to open ULTRON. Stop it from the dashboard or notification.")
+        }.onFailure {
+            showInfo("Wake word unavailable", "Android blocked the foreground microphone service. No background listening was started.")
         }
     }
 
@@ -950,6 +1010,7 @@ class MainActivity : Activity() {
         private const val REQUEST_DIALER_ROLE = 700
         private const val REQUEST_CALL_PERMISSION = 701
         private const val REQUEST_NOTIFICATION_PERMISSION = 702
+        private const val REQUEST_WAKE_PERMISSION = 703
         private const val STATE_PENDING_CALL = "pending_call_number"
         private const val STATE_PENDING_DIAL = "pending_dial_number"
         private const val STATE_PENDING_REMINDER_ID = "pending_reminder_id"
