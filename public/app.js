@@ -329,9 +329,23 @@ $("voice-test").addEventListener("click",async()=>{
   player.addEventListener("ended",()=>{button.textContent="▶ TEST ULTRON VOICE";button.disabled=!voiceReady;},{once:true});
  }catch(error){
   if(audioUrl)URL.revokeObjectURL(audioUrl);
-  hint.textContent=error.message;
-  button.textContent="▶ RETRY VOICE TEST";
-  toast("VOICE TEST FAILED");
+  if(browserVoiceReady){
+   try{
+    hint.textContent="ElevenLabs unavailable; testing device voice fallback…";
+    await speakBrowser("Hello. I am ULTRON. My device voice fallback is working.");
+    button.textContent="▶ TEST ULTRON VOICE";
+    hint.textContent="DEVICE VOICE READY · ElevenLabs needs a valid API key.";
+    toast("ULTRON DEVICE VOICE TEST PASSED");
+   }catch(fallbackError){
+    hint.textContent="ElevenLabs: "+error.message+" · Device voice: "+fallbackError.message;
+    button.textContent="▶ RETRY VOICE TEST";
+    toast("VOICE TEST FAILED");
+   }
+  }else{
+   hint.textContent=error.message;
+   button.textContent="▶ RETRY VOICE TEST";
+   toast("VOICE TEST FAILED");
+  }
  }finally{if(button.textContent!=="▶ PLAYING ULTRON VOICE")button.disabled=!voiceReady}
 });
 let voiceRecognition=null,voiceModeActive=false,voiceSpeaking=false,voiceCommandPending=false;
