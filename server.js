@@ -17,6 +17,7 @@ const {buildIntelligenceSnapshot}=require("./lib/intelligence");
 const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
 const approvalRepository=require("./lib/approval-repository");
+const externalActionExecutor=require("./lib/external-action-executor");
 const auditRepository=require("./lib/audit-repository");
 const capabilityPolicy=require("./lib/capability-policy");
 const capabilityGuard=require("./lib/capability-guard");
@@ -525,6 +526,27 @@ app.get("/api/notifications",auth,(_q,r)=>{const data=notificationIntel.summariz
 app.patch("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const item=store.notifications.find(x=>x.id===q.params.id);if(!item)return r.status(404).json({error:"Notification not found"});item.readAt=item.readAt||new Date().toISOString();await persist();r.json({notification:item})});
 app.delete("/api/notifications/:id",auth,checkCsrf,async(q,r)=>{const before=store.notifications.length;store.notifications=store.notifications.filter(x=>x.id!==q.params.id);if(before===store.notifications.length)return r.status(404).json({error:"Notification not found"});await persist();r.json({ok:true})});
 app.post("/api/notifications/read-all",auth,checkCsrf,async(_q,r)=>{const at=new Date().toISOString();for(const item of store.notifications)if(!item.readAt)item.readAt=at;await persist();r.json({ok:true})});
+
+app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({ok:false,code:"DURABLE_APPROVAL_STORE_REQUIRED"});
+ const operatorId=String(store.admin&&store.admin.username||"");
+ if(!operatorId||typeof q.params.id!=="string"||q.params.id.length>128)return r.status(400).json({ok:false,code:"INVALID_EXECUTION_CONTEXT"});
+ const result=await externalActionExecutor.executeApprovedExternalAction({
+  pool,approvalId:q.params.id,operatorId,sessionId:q.sessionId,
+  getGmailAccessToken:()=>googleAccessToken("gmail_send"),
+  // WhatsApp remains blocked until durable, recipient-bound opt-in evidence is recorded.
+  whatsappCredentials:null,recipientOptInEvidence:null
+ });
+ if(result.ok){
+  audit("approval.external_execution_succeeded","Approved external action completed: "+q.params.id);
+  await persist();
+ }else if(result.outcome==="uncertain"){
+  audit("approval.external_execution_uncertain","Provider result is uncertain; automatic retry is prohibited: "+q.params.id);
+  await persist();
+ }
+ r.set("Cache-Control","no-store");
+ return r.status(result.status||200).json(result);
+});
 
 app.get("/api/approvals",auth,async(q,r)=>{
  const operatorId=store.admin&&store.admin.username||"operator";
