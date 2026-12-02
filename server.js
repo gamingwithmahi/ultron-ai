@@ -261,7 +261,7 @@ app.get("/api/integrations/google/gmail-send/verify",auth,googleOAuthLimiter,asy
   const raw=await response.text().catch(()=>"");
   if(Buffer.byteLength(raw,"utf8")>16*1024)return r.status(502).json({ok:false,verified:false,code:"TOKENINFO_RESPONSE_TOO_LARGE"});
   let info={};try{info=JSON.parse(raw)}catch{return r.status(502).json({ok:false,verified:false,code:"TOKENINFO_INVALID_RESPONSE"})}
-  const granted=typeof info.scope==="string"?info.scope.split(/\\s+/):[];
+  const granted=typeof info.scope==="string"?info.scope.split(" ").filter(Boolean):[];
   const verified=response.ok&&granted.includes(googleOAuth.SCOPES.gmail_send[0])&&(!info.email||info.email===connection.rows[0].email);
   if(!verified)return r.status(403).json({ok:false,verified:false,code:"GMAIL_SEND_CREDENTIAL_REJECTED"});
   if(token.encrypted!==connection.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service='gmail_send'",[token.encrypted]);
