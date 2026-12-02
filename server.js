@@ -43,6 +43,7 @@ const privacyPolicy=require("./lib/privacy-settings");
 const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
 const devicePairing=require("./lib/device-pairing");
+const whatsappWebhook=require("./lib/whatsapp-webhook");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
 const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings(),systemControl:systemControl.normalizeControlState()},writeQueue=Promise.resolve();
@@ -51,7 +52,33 @@ if(!["verify-full","require","disable"].includes(pgSslMode))throw new Error("PGS
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:pgSslMode==="disable"?false:{rejectUnauthorized:pgSslMode==="verify-full"},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000}):null;
 app.disable("x-powered-by");app.set("trust proxy",process.env.TRUST_PROXY==="true"?1:false);
 app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],fontSrc:["'self'","https://fonts.gstatic.com","data:"],imgSrc:["'self'","data:","https:","blob:"],connectSrc:["'self'"],objectSrc:["'none'"],frameAncestors:["'none'"],upgradeInsecureRequests:null}}}));
+app.use("/api/webhooks/whatsapp",express.raw({type:"application/json",limit:"1mb"}));
 app.use(express.json({limit:"24kb"}));app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store");next()});app.use("/api",rateLimit({windowMs:15*60*1000,limit:600,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"API rate limit reached. Please wait briefly and retry.",code:"API_RATE_LIMITED"})}));
+const whatsappWebhookLimiter=rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Webhook rate limit reached",code:"WEBHOOK_RATE_LIMITED"})});
+app.get("/api/webhooks/whatsapp",whatsappWebhookLimiter,(req,res)=>{
+ const challenge=whatsappWebhook.verifyChallenge({mode:req.query["hub.mode"],token:req.query["hub.verify_token"],challenge:req.query["hub.challenge"],expectedToken:process.env.WHATSAPP_VERIFY_TOKEN});
+ if(challenge===null)return res.status(403).type("text").send("Webhook verification failed");
+ return res.status(200).type("text").send(challenge);
+});
+app.post("/api/webhooks/whatsapp",whatsappWebhookLimiter,async(req,res)=>{
+ const appSecret=process.env.WHATSAPP_APP_SECRET;
+ if(!appSecret||!process.env.WHATSAPP_VERIFY_TOKEN)return res.status(503).json({error:"WhatsApp webhook is not configured",code:"WEBHOOK_NOT_CONFIGURED"});
+ if(!pool)return res.status(503).json({error:"Durable webhook storage is unavailable",code:"WEBHOOK_STORAGE_UNAVAILABLE"});
+ const rawBody=req.body;
+ if(!whatsappWebhook.verifySignature(rawBody,req.get("x-hub-signature-256"),appSecret))return res.status(401).json({error:"Webhook signature invalid",code:"WEBHOOK_SIGNATURE_INVALID"});
+ const parsed=whatsappWebhook.parseVerifiedPayload(rawBody);
+ if(!parsed.ok)return res.status(400).json({error:parsed.error,code:"WEBHOOK_PAYLOAD_INVALID"});
+ const digest=crypto.createHash("sha256").update(rawBody).digest("hex");
+ try{
+  const saved=await pool.query("INSERT INTO ultron_webhook_events (provider,payload_digest,event_count) VALUES ('whatsapp',$1,$2) ON CONFLICT (provider,payload_digest) DO NOTHING RETURNING payload_digest",[digest,parsed.messageIds.length]);
+  const duplicate=!(saved.rows&&saved.rows.length);
+  return res.status(200).json({received:true,duplicate,processed:false,executionEnabled:false,eventCount:parsed.messageIds.length});
+ }catch(error){
+  console.error("WhatsApp webhook persistence failed:",{errorName:String(error&&error.name||"Error"),errorCode:String(error&&error.code||"").slice(0,40)});
+  return res.status(503).json({error:"Webhook persistence temporarily unavailable",code:"WEBHOOK_PERSISTENCE_FAILED"});
+ }
+});
+
 const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-7",legacyHeaders:false,message:{error:"Too many authentication attempts. Try again later."}});
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
 const agentRunLimiter=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Agent run limit reached. Try again later.",code:"AGENT_RUN_RATE_LIMITED"})});
