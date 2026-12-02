@@ -25,10 +25,10 @@ test("local runtime sends bounded non-streaming chat requests", async () => {
   assert.equal(seen.body.stream, false);
   assert.equal(seen.body.model, "test-model");
 });
-test("local runtime rejects invalid messages and missing models", () => {
+test("local runtime rejects invalid messages and missing models", async () => {
   assert.throws(() => createLocalAiRuntime({ model: "" }), /required/);
   const runtime = createLocalAiRuntime({ baseUrl: "http://127.0.0.1:11434", model: "test", fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
-  assert.rejects(runtime.chat([{ role: "tool", content: "not allowed" }]), /Invalid chat message/);
+  await assert.rejects(runtime.chat([{ role: "tool", content: "not allowed" }]), /Invalid chat message/);
 });
 test("local health reports installed model without exposing secrets", async () => {
   const runtime = createLocalAiRuntime({
