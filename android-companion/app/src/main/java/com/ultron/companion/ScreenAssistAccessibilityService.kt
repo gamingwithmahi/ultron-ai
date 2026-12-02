@@ -58,7 +58,7 @@ object ScreenAssistPolicy {
             if (node == null || depth > 20 || output.length >= maxChars) return
             val value = node.text?.toString()?.trim().orEmpty()
             if (value.isNotEmpty() && output.length < maxChars) {
-                if (output.isNotEmpty()) output.append('\\n')
+                if (output.isNotEmpty()) output.append('\n')
                 output.append(value.take((maxChars - output.length).coerceAtLeast(0)))
             }
             for (index in 0 until minOf(node.childCount, 100)) {

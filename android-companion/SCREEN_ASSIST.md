@@ -10,9 +10,18 @@
 - Optional floating U bubble requires Android's Display over other apps permission and foreground user initiation. Tap opens ULTRON; long-press stops it. It does not capture screen contents.
 - Notification Listener remains opt-in and event-count-only. It never reads notification title, body, sender, OTP, actions or attachments. Financial and credential-related packages are blocked even if manually allowlisted.
 
-## Local screen preview workflow\n1. Add one trusted, non-sensitive package to the allowlist.\n2. Manually enable ULTRON Screen Assist in Android Accessibility settings.\n3. In ULTRON > Accessibility & Screen Reading, choose Enable / Disable Local Text Preview and confirm.\n4. Open the allowlisted app, then return to ULTRON and choose View Current Local Screen Preview.\n5. Use Clear or Disable to erase the in-memory text. Leaving the process or stopping the service also clears it.\n6. Do not use this with private chats, banking, health, identity or credential apps. Sensitive package patterns are blocked, but package-name filtering cannot guarantee that every sensitive app is identified.\n\n## Not implemented / platform limitations
+## Local screen preview workflow
+1. Add one trusted, non-sensitive package to the allowlist.
+2. Manually enable ULTRON Screen Assist in Android Accessibility settings.
+3. In ULTRON > Accessibility & Screen Reading, choose Enable / Disable Local Text Preview and confirm.
+4. Open the allowlisted app, then return to ULTRON and choose View Current Local Screen Preview.
+5. Use Clear or Disable to erase the in-memory text. Leaving the process or stopping the service also clears it.
+6. Do not use this with private chats, banking, health, identity or credential apps. Sensitive package patterns are blocked, but package-name filtering cannot guarantee that every sensitive app is identified.
+
+## Not implemented / platform limitations
 - Always-on wake word and continuous background microphone capture are not implemented. Voice remains user-initiated. A future wake-word mode must be opt-in, foreground-notification-visible, locally processed, battery bounded and immediately stoppable.
-- No foreground microphone service is started.\n- Read-only Device Health screen reports battery state, system RAM, ULTRON app files/cache size, free space on the app-private data volume and device uptime. It uses local public APIs, requests no additional permission and sends no telemetry.
+- No foreground microphone service is started.
+- Read-only Device Health screen reports battery state, system RAM, ULTRON app files/cache size, free space on the app-private data volume and device uptime. It uses local public APIs, requests no additional permission and sends no telemetry.
 - Device Owner/MDM provisioning is not enabled; ordinary apps cannot grant themselves Device Owner after setup.
 - Shizuku/root/shell, system-file editing, force-stop, mobile-data toggling, call-log/SMS/contact harvesting, auto-reply, notification action execution and app-install management are not enabled.
 - Android version, OEM policy, distribution policy and user permissions can restrict Accessibility, overlays and background services.

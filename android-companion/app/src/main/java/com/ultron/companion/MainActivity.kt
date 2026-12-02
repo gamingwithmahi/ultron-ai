@@ -589,7 +589,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle("Accessibility screen assist")
             .setMessage("Allowed apps: " + if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", ") +
-                "\\nLocal Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
+                "\nLocal Text Preview: " + if (prefs.getBoolean(ScreenAssistAccessibilityService.KEY_PREVIEW_ENABLED, false)) "ON" else "OFF")
             .setView(content)
             .setPositiveButton("ADD APP") { _, _ ->
                 val name = input.text.toString().trim()
@@ -645,7 +645,7 @@ class MainActivity : Activity() {
         val body = TextView(this).apply {
             text = "Source: ${snapshot.packageName}\\nCaptured: " +
                 android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", snapshot.capturedAt) +
-                "\\n\\n" + snapshot.text
+                "\n\n" + snapshot.text
             textSize = 14f
             setTextColor(0xFFB8D7E5.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
