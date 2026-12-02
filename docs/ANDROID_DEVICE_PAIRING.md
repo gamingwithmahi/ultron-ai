@@ -1,34 +1,48 @@
-# Android Device Pairing — Security Foundation
+# Android Device Pairing — Secure Registration Milestone
 
-## Current milestone
+## Current implementation
 
-The repository contains tested cryptographic protocol primitives for a future Android companion pairing flow. **No pairing endpoint, Android network client, access token, or cloud screen relay is enabled by this milestone.** The Android app currently has no Internet permission.
+ULTRON now has a complete public-key registration flow between the authenticated web control center and Android Companion. It is not a device login/session and does not authorize remote control.
 
-## Proposed trust flow
+### Trust flow
+1. The operator signs in to the ULTRON web control center.
+2. The web console requests a 2-minute, one-time challenge using authenticated \`POST /api/devices/pairing/challenges\` with CSRF protection.
+3. The server stores only the challenge SHA-256 hash, owner, expiry and attempt count in PostgreSQL.
+4. Android creates a P-256 ECDSA key in Android Keystore. The private key is non-exportable; only the public SPKI DER key is sent.
+5. The Android app shows a separate confirmation before submitting the signed proof over HTTPS to the fixed ULTRON Render host and exact pairing path.
+6. The server verifies the challenge hash, canonical signed message, P-256 key type and signature. A PostgreSQL row lock and transaction enforce one-time challenge consumption across instances.
+7. The authenticated web console lists registered keys and lets the operator revoke a key with CSRF protection.
 
-1. An authenticated ULTRON web session requests a pairing challenge using CSRF protection.
-2. The server generates 32 cryptographically random bytes, displays the challenge as a short-lived QR/manual code, and persists only its SHA-256 hash with expiry and pending state.
-3. Android creates a P-256 signing key in Android Keystore; the private key must never leave the device.
-4. Android signs the canonical message `ULTRON_DEVICE_PAIR_V1\n<challenge>\n<device UUID>` and submits the challenge, public SPKI key and signature over HTTPS.
-5. The server verifies the P-256 signature, then atomically consumes the pending challenge and stores the public key/fingerprint. A database uniqueness constraint and transaction must make challenge consumption single-use across Render instances.
-6. A later milestone may issue a narrowly scoped, revocable device credential. It must be stored in Android Keystore-backed encrypted storage, never in logs, URLs or ordinary preferences.
+### Security controls
+- 32-byte cryptographically random challenge; default lifetime 120 seconds, allowed lifetime 30 seconds–5 minutes.
+- Only challenge hashes are stored. Challenge attempts are capped at five.
+- Proof is bound to the challenge and device UUID using \`ULTRON_DEVICE_PAIR_V1\`.
+- Public key and signature use bounded canonical base64url encoding; only P-256 SPKI public keys are accepted.
+- Android uses platform TLS certificate/hostname validation, rejects redirects and non-HTTPS or non-allowlisted endpoints, and bounds connect/read timeouts and response size.
+- Pairing routes fail closed with HTTP 503 when PostgreSQL is unavailable.
+- Android registration requires a user confirmation; the challenge and proof are not persisted by the Android app.
+- The registry stores device public keys and fingerprints, not private keys.
 
-## Protocol constraints
+## What registration does NOT grant
 
-- 32-byte random challenge; default lifetime 2 minutes, permitted configuration 30 seconds–5 minutes.
-- Only SHA-256 challenge hashes are persisted; raw challenges are returned once.
-- Proof of possession uses ECDSA P-256 / SHA-256 and a canonical, versioned message bound to both challenge and device UUID.
-- Expired, malformed, wrong-device, wrong-curve and invalid-signature proofs fail closed.
-- Server must enforce attempt limits, rate limits, atomic one-time consumption, owner/session binding, audit events and device revocation.
-- Pairing must not grant access to arbitrary device commands. Device capabilities remain default-deny and proposal-only.
-- The Gemini API key remains server-side. Device pairing alone never authorizes screen-content transfer.
+A successful registration returns \`paired: true\` but explicitly returns \`apiAccessGranted: false\` and \`externalActionsEnabled: false\`. No device bearer token, device session, signed API request middleware, screen relay, Gemini context transfer, or remote action executor is implemented. The Android INTERNET permission is currently used for the explicit registration request only.
 
-## Server-side registration foundation now present
+All consequential external actions remain approval-gated. Money transfer and real trading remain blocked.
 
-The server exposes authenticated, CSRF-protected challenge creation (`POST /api/devices/pairing/challenges`), a rate-limited proof submission endpoint (`POST /api/devices/pairing/complete`), an authenticated device inventory (`GET /api/devices`), and authenticated CSRF-protected revocation (`POST /api/devices/:id/revoke`). PostgreSQL migration 12 stores challenge hashes, expiry, attempt counts, device public keys and revocation state. Challenge verification and consumption run under a row lock; only a successful P-256 proof registers a public key. Challenge attempts are capped at five.
+## Verification
 
-**Important:** registration is not an authenticated device session. The server deliberately issues no device access token, no device action capability and no screen relay permission. If PostgreSQL is unavailable, pairing endpoints fail closed with HTTP 503. The Android app still has no Internet permission and cannot yet complete pairing.
+- Backend pairing unit tests validate valid P-256 proofs, wrong-device signatures, expired challenges, malformed inputs, tampered signatures, non-canonical base64url encodings, RSA keys and non-P-256 curves.
+- Android CI validates Gradle configuration, unit tests, Android Lint, debug APK assembly and artifact upload.
+- Live Render deployment must be checked separately from CI. Real-phone pairing still requires an operator-run test against the deployed PostgreSQL-backed service.
 
-## Explicitly deferred
+## Next security milestone
 
-QR UI, Android Keystore client, signed request authentication, access-token rotation/revocation, Android-to-server integration, database-backed route integration tests, and Gemini Screen Context Relay are not implemented here. Do not describe the companion as cloud-paired until those components and tests pass.
+Before any device API access is enabled, implement a separate short-lived device session protocol with:
+- one-time server challenges bound to a registered, non-revoked device;
+- signed proof-of-possession using the Keystore private key;
+- short-lived, narrowly scoped credentials stored with Android Keystore-backed protection;
+- per-request signature, timestamp and nonce validation;
+- atomic server-side replay prevention and revocation checks;
+- no device action or screen-content permission by default.
+
+Do not issue a device token until the full protocol, persistence layer, integration tests and revocation behavior pass.

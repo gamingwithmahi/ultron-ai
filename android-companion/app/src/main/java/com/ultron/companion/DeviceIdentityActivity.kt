@@ -19,7 +19,7 @@ import android.os.Looper
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
-/** User-initiated local key creation and pairing-proof preview. Does not make network requests. */
+/** User-initiated Android Keystore identity creation and explicit HTTPS public-key registration. */
 class DeviceIdentityActivity : Activity() {
     private lateinit var identityReport: TextView
     private lateinit var proofReport: TextView
