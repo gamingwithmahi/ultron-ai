@@ -163,7 +163,7 @@ class MainActivity : Activity() {
             "Phone role",
             "Choose ULTRON as the default phone app only if you want to use its call interface."
         ), match())
-        content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())
+        content.addView(Button(this).apply { text = "ACCESSIBILITY & SCREEN READING"; setOnClickListener { showAccessibilityControls() } }, match())\n        content.addView(Button(this).apply { text = "APPROVAL CENTER · SCREEN ACTIONS"; setOnClickListener { startActivity(Intent(this@MainActivity, ApprovalCenterActivity::class.java)) } }, match())
         content.addView(Button(this).apply {
             text = "DEVICE HEALTH & TELEMETRY"
             setOnClickListener { startActivity(Intent(this@MainActivity, DeviceTelemetryActivity::class.java)) }

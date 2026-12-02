@@ -126,6 +126,14 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
                 ScreenAssistTransientBuffer.clear()
                 return
             }
+            // Only an explicitly approved, exact visible label can trigger one safe click.
+            // Consume the approval before attempting the click, so failures never retry.
+            val approvedAction = ScreenActionApprovalGate.peekForPackage(eventPackage)
+            if (approvedAction != null) {
+                val clicked = performExactApprovedClick(root, approvedAction.exactLabel)
+                ScreenActionApprovalGate.clear()
+                if (clicked) return
+            }
             val text = ScreenAssistPolicy.extractVisibleText(root)
             if (text.isEmpty()) {
                 ScreenAssistTransientBuffer.clear()
@@ -141,12 +149,50 @@ class ScreenAssistAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun performExactApprovedClick(root: AccessibilityNodeInfo, exactLabel: String): Boolean {
+        var clicked = false
+        fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 20 || clicked) return
+            val text = node.text?.toString()?.trim().orEmpty()
+            val description = node.contentDescription?.toString()?.trim().orEmpty()
+            val exactMatch = text.equals(exactLabel, ignoreCase = true) ||
+                description.equals(exactLabel, ignoreCase = true)
+            if (exactMatch && ScreenActionApprovalGate.isSafeLabel(exactLabel)) {
+                var target: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+                try {
+                    var levels = 0
+                    while (target != null && !target.isClickable && levels < 5) {
+                        val parent = target.parent
+                        target.recycle()
+                        target = parent
+                        levels++
+                    }
+                    if (target?.isClickable == true) {
+                        clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    }
+                } finally {
+                    target?.recycle()
+                }
+                if (clicked) return
+            }
+            for (index in 0 until minOf(node.childCount, 100)) {
+                if (clicked) break
+                val child = node.getChild(index) ?: continue
+                try { visit(child, depth + 1) } finally { child.recycle() }
+            }
+        }
+        visit(root, 0)
+        return clicked
+    }
+
     override fun onInterrupt() {
         ScreenAssistTransientBuffer.clear()
+        ScreenActionApprovalGate.clear()
     }
 
     override fun onDestroy() {
         ScreenAssistTransientBuffer.clear()
+        ScreenActionApprovalGate.clear()
         super.onDestroy()
     }
 }
