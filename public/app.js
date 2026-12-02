@@ -14,7 +14,7 @@ function captureScreenContextFragment(){
  }catch{pendingScreenContextImport=null;toast("Screen context could not be imported safely.");}
  finally{history.replaceState(null,"",window.location.pathname+window.location.search+"#assistant-chat");}
 }
-captureScreenContextFragment();
+
 function applyPendingScreenContextImport(){
  const payload=pendingScreenContextImport;if(!payload)return;
  pendingScreenContextImport=null;
@@ -31,6 +31,7 @@ let csrfToken="",authMode="login",currentUser=null,privacySettings={},chatMessag
 let pendingScreenContextImport=null;
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const toast=message=>{const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)};
+captureScreenContextFragment();
 const prettyTime=value=>{try{return new Date(value).toLocaleString([],{month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"})}catch{return"just now"}};
 function clock(){const n=new Date();$("clock").textContent=n.toLocaleTimeString([],{hour12:false});$("date").textContent=n.toLocaleDateString([],{weekday:"short",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()}
 clock();setInterval(()=>{clock();if(uptimeBaseAt){$("uptime").textContent=formatUptime(uptimeBaseSeconds+(performance.now()-uptimeBaseAt)/1000)}},1000);
