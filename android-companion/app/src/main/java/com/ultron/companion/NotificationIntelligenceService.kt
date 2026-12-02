@@ -10,7 +10,9 @@ object NotificationPackagePolicy {
         packageName.length in 3..255 && packagePattern.matches(packageName)
 
     fun isAllowed(packageName: String, allowedPackages: Set<String>): Boolean =
-        isValid(packageName) && packageName in allowedPackages
+        isValid(packageName) &&
+            !ScreenAssistPolicy.isSensitivePackage(packageName) &&
+            packageName in allowedPackages
 }
 
 object NotificationIntelligence {
@@ -27,7 +29,7 @@ object NotificationIntelligence {
 /**
  * Opt-in listener. It deliberately never reads notification title, text,
  * messages, sender identity, actions, or attachments. Only local event counts
- * for explicitly allowlisted package names are retained.
+ * for explicitly allowlisted, non-sensitive package names are retained.
  */
 class NotificationIntelligenceService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {

@@ -31,10 +31,12 @@ class PrivacyCenterActivity : Activity() {
             "Tasks and reminders are stored in the app's private local database. This build does not sync task data to a cloud account.")
         section(content, "CALLS",
             "Calls use Android Telecom and system permission controls. ULTRON does not record calls or silently answer them. Phone details remain within the local call interface in this phase.")
-        section(content, "ACCESSIBILITY & SCREEN READING", "Screen reading is disabled until you manually enable ULTRON in Android Accessibility settings and add an app to the local allowlist. Only visible text from allowlisted, non-sensitive apps is processed in memory. Banking, wallet, payment, password-manager and authenticator apps are excluded. No automatic clicking or typing is enabled in this release.")
-        section(content, "OVERLAY", "The floating assistant bubble is optional and requires the Android Display over other apps permission. It only opens ULTRON and can be stopped from the app. It does not capture screen content.")
+        section(content, "ACCESSIBILITY & SCREEN READING",
+            "Screen reading is disabled until you manually enable ULTRON in Android Accessibility settings and add an app to the local allowlist. Before reading, ULTRON checks that the accessibility event and active window package match. Banking, Bangladesh wallet apps (bKash, Nagad, Rocket, upay, SureCash, CellFin, OK Wallet and mCash), payment, OTP, password-manager and authenticator packages are excluded. Text is processed in memory only; only a timestamp and character count are retained locally. No automatic clicking or typing is enabled.")
+        section(content, "OVERLAY",
+            "The floating assistant bubble is optional and requires the Android Display over other apps permission. It only opens ULTRON and can be stopped from the app. It does not capture screen content.")
         section(content, "NOTIFICATIONS",
-            "Notification access is optional and user-controlled in Android Settings. The current foundation stores limited notification event metadata rather than message contents.")
+            "Notification access is optional and user-controlled in Android Settings. The current foundation stores limited event metadata for explicitly allowlisted non-sensitive apps. It never reads message content, sender, OTP, actions or attachments. Financial and credential-related apps are blocked.")
         section(content, "COMMAND SAFETY",
             "Commands are matched against a fixed local allowlist. Unknown commands are ignored. Voice navigation requires an explicit Execute tap. Messaging, financial transfers, trading, file deletion and arbitrary shell commands are not available.")
         section(content, "LOCAL MEMORY",
