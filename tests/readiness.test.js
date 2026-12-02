@@ -17,7 +17,22 @@ test("optional integrations do not change core readiness score",()=>{
 test("readiness weights total exactly one hundred and audit/migration controls are mandatory",()=>{
  assert.equal(Object.values(WEIGHTS).reduce((a,b)=>a+b,0),100);
  const report=buildReadinessReport({checks:healthy.filter(x=>x.id!=="migrations"),secureMode:true});
- assert.equal(report.score,90);assert.equal(report.status,"ready");
+ assert.equal(report.score,90);assert.equal(report.status,"critical");assert.ok(report.recommendations.some(x=>x.id==="migrations"));
  const broken=buildReadinessReport({checks:healthy.map(x=>x.id==="auditIntegrity"?{...x,status:"failed"}:x),secureMode:true});
  assert.equal(broken.score,85);assert.equal(broken.status,"degraded");
+});
+test("a high numeric score never overrides a failed mandatory production control",()=>{
+ const {BLOCKING_CONTROLS}=require("../lib/readiness");
+ assert.deepEqual(BLOCKING_CONTROLS,["database","sessions","secureMode","execution","migrations","auditIntegrity"]);
+ for(const id of BLOCKING_CONTROLS){
+  const checks=healthy.map(item=>item.id===id?{...item,status:id==="execution"?"enabled":"failed"}:item);
+  const report=buildReadinessReport({checks,secureMode:id==="secureMode"?false:true});
+  assert.notEqual(report.status,"ready",id+" must block production readiness");
+ }
+});
+test("non-blocking AI and worker configuration gaps produce degraded rather than ready",()=>{
+ const checks=healthy.map(item=>["ai","worker"].includes(item.id)?{...item,status:"not_configured"}:item);
+ const report=buildReadinessReport({checks,secureMode:true});
+ assert.equal(report.status,"degraded");
+ assert.equal(report.score,80);
 });

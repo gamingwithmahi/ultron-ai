@@ -32,6 +32,8 @@ test("private overview requires authentication and backup omits administrator cr
 
 test("diagnostics UI marks verified migrations, audit and safe disabled execution as healthy", () => { const fs=require("node:fs"); const client=fs.readFileSync(require.resolve("../public/app.js"),"utf8"); assert.ok(client.includes('"current","verified","postgres_persistent","active","oauth_ready","disabled"')); assert.ok(client.includes('"behind","unavailable"')); });
 
+test("production diagnostics reject a database schema version newer than the application supports", () => { const fs=require("node:fs"); const server=fs.readFileSync(require.resolve("../server.js"),"utf8"); assert.ok(server.includes("migration.currentVersion===migration.latestVersion")); assert.ok(server.includes('migration.currentVersion>migration.latestVersion?"ahead":"behind"')); });
+
 test("production diagnostics require current schema migrations and verified authoritative audit", () => { const fs=require("node:fs"); const server=fs.readFileSync(require.resolve("../server.js"),"utf8"); const readiness=fs.readFileSync(require.resolve("../lib/readiness.js"),"utf8"); assert.ok(server.includes("MIGRATIONS.length")); assert.ok(server.includes("FROM ultron_schema_migrations")); assert.ok(server.includes("auditRepository.verify(pool)")); assert.ok(server.includes("auditIntegrity")); assert.ok(readiness.includes("Database schema current")); assert.ok(readiness.includes("Authoritative audit integrity")); });
 
 test("operations dashboard exposes diagnostics and audit controls", () => {

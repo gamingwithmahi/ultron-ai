@@ -539,7 +539,8 @@ app.get("/api/security/events",auth,async(_q,r)=>{
 });
 app.get("/api/system/diagnostics",auth,async(_q,r)=>{
  let database={status:"local_json",durable:false};
- let migration={status:"not_available",currentVersion:0,latestVersion:MIGRATIONS.length};
+ const latestMigrationVersion=MIGRATIONS.reduce((maximum,item)=>Math.max(maximum,Number(item.version)||0),0);
+ let migration={status:"not_available",currentVersion:0,latestVersion:latestMigrationVersion};
  let auditIntegrity={status:"not_available",totalEvents:null};
  if(pool){
   try{
@@ -547,7 +548,7 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
    database={status:"connected",durable:true};
    const migrationResult=await pool.query("SELECT COALESCE(MAX(version),0)::integer AS current_version FROM ultron_schema_migrations");
    migration.currentVersion=Number(migrationResult.rows[0]?.current_version||0);
-   migration.status=migration.currentVersion>=migration.latestVersion?"current":"behind";
+   migration.status=migration.currentVersion===migration.latestVersion?"current":migration.currentVersion>migration.latestVersion?"ahead":"behind";
    try{
     const integrity=await auditRepository.verify(pool);
     auditIntegrity={status:integrity.ok?"verified":"failed",totalEvents:integrity.totalEvents,checked:integrity.checked,failures:Array.isArray(integrity.failures)?integrity.failures.length:0,verifiedAt:integrity.verifiedAt};
