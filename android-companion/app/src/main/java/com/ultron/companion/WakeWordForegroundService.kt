@@ -154,7 +154,7 @@ class WakeWordForegroundService : Service() {
         recognizer = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, buildNotification("Wake phrase detected. Tap to open ULTRON.").apply {
+        manager.notify(NOTIFICATION_ID, buildNotification("Wake phrase detected. Tap to open Voice Assistant, then choose Start Listening.").apply {
             flags = Notification.FLAG_AUTO_CANCEL
         })
         stopSelf()
@@ -173,7 +173,7 @@ class WakeWordForegroundService : Service() {
 
     private fun buildNotification(message: String): Notification {
         val open = PendingIntent.getActivity(
-            this, 1, Intent(this, MainActivity::class.java),
+            this, 1, Intent(this, VoiceSessionActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val stop = PendingIntent.getService(
