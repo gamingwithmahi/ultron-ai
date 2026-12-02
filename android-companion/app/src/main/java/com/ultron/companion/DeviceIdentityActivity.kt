@@ -14,6 +14,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** User-initiated local key creation and pairing-proof preview. Does not make network requests. */
@@ -23,6 +26,10 @@ class DeviceIdentityActivity : Activity() {
     private lateinit var challengeIdInput: EditText
     private lateinit var challengeInput: EditText
     private var proofJson: String? = null
+    private var currentProof: DeviceIdentityStore.PairingProof? = null
+    private var submitting = false
+    private val pairingExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,13 +44,13 @@ class DeviceIdentityActivity : Activity() {
             setTextColor(0xFF67E8F9.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "ANDROID KEYSTORE · P-256 · LOCAL ONLY"
+            text = "ANDROID KEYSTORE · P-256 · HTTPS PAIRING"
             textSize = 11f
             setTextColor(0xFF9AB8C9.toInt())
             setPadding(0, dp(4), 0, dp(16))
         })
         root.addView(TextView(this).apply {
-            text = "Create a non-exportable signing key on this phone. ULTRON stores the private key inside Android Keystore; only its public key is included in a pairing proof. No network request is made on this screen."
+            text = "Create a non-exportable signing key on this phone, then register its public key with your fixed ULTRON HTTPS server. The private key never leaves Android Keystore. Registration does not grant API access or enable device actions."
             textSize = 13f
             setTextColor(0xFFB8D7E5.toInt())
         })
@@ -75,6 +82,10 @@ class DeviceIdentityActivity : Activity() {
         }, match())
         proofReport = bodyText("No pairing proof generated. Challenge values are not saved.")
         root.addView(proofReport, match())
+        root.addView(Button(this).apply {
+            text = "REGISTER DEVICE WITH ULTRON (HTTPS)"
+            setOnClickListener { confirmAndSubmitPairing() }
+        }, match())
         root.addView(Button(this).apply {
             text = "COPY PAIRING PROOF JSON"
             setOnClickListener {
@@ -113,6 +124,7 @@ class DeviceIdentityActivity : Activity() {
         val challenge = challengeInput.text.toString().trim()
         val result = runCatching { DeviceIdentityStore(this).createPairingProof(id, challenge) }
         result.onSuccess { proof ->
+            currentProof = proof
             proofJson = JSONObject()
                 .put("challengeId", proof.challengeId)
                 .put("challenge", proof.challenge)
@@ -124,8 +136,61 @@ class DeviceIdentityActivity : Activity() {
             proofReport.text = "PROOF READY · NOT SUBMITTED\nDevice ID: ${proof.deviceId}\nFingerprint: ${proof.fingerprintSha256}\nSignature: generated with Android Keystore.\n\nCopy the JSON only when you are ready to submit it to your own ULTRON server. The proof is not stored by ULTRON."
         }.onFailure {
             proofJson = null
+            currentProof = null
             proofReport.text = "Pairing proof rejected: ${it.message ?: "invalid challenge"}"
         }
+    }
+
+
+    private fun confirmAndSubmitPairing() {
+        val proof = currentProof
+        if (proof == null || submitting) {
+            Toast.makeText(this, "Generate a fresh pairing proof first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Register this Android device?")
+            .setMessage(
+                "Send a one-time signed proof to:\nhttps://\${DevicePairingClient.SERVER_HOST}\n\n" +
+                    "Device: \${proof.deviceId}\nFingerprint: \${proof.fingerprintSha256}\n\n" +
+                    "This registers the public key only. It does NOT grant API access, screen access, or permission to execute actions."
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("REGISTER ONCE") { _, _ -> submitPairing(proof) }
+            .show()
+    }
+
+    private fun submitPairing(proof: DeviceIdentityStore.PairingProof) {
+        submitting = true
+        proofReport.text = "CONNECTING TO ULTRON OVER HTTPS…\nNo API token or action permission will be requested."
+        pairingExecutor.execute {
+            val result = runCatching {
+                DevicePairingClient.submit(proof, android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+            }
+            mainHandler.post {
+                submitting = false
+                if (isFinishing || isDestroyed) return@post
+                result.onSuccess { registered ->
+                    currentProof = null
+                    proofJson = null
+                    challengeIdInput.text.clear()
+                    challengeInput.text.clear()
+                    proofReport.text =
+                        "DEVICE REGISTERED SUCCESSFULLY\nDevice ID: \${registered.deviceId}\n" +
+                            "Server fingerprint: \${registered.fingerprint}\n\n" +
+                            "STATUS: REGISTERED · NO API SESSION · NO DEVICE ACTIONS ENABLED"
+                    Toast.makeText(this, "ULTRON device registered.", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    proofReport.text = "REGISTRATION FAILED · \${error.message ?: "Network or server error"}\n" +
+                        "Your key remains on this phone. Generate a new challenge and proof before retrying."
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        pairingExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun section(value: String) = TextView(this).apply {

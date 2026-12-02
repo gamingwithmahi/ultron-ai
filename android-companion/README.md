@@ -142,3 +142,12 @@ See [SCREEN_ASSIST.md](SCREEN_ASSIST.md). Accessibility screen parsing is disabl
 - Pairing challenge values and generated proof are kept only in Activity memory; they are not written to app storage.
 - This is a local cryptographic client foundation only. No Internet permission, HTTP client, authenticated Android session, automatic challenge retrieval, or automatic proof submission is enabled. A proof does not grant API access.
 - Device identity and proof format unit tests are part of Android CI. Real Android Keystore behavior still requires physical-device validation.
+
+
+## One-shot HTTPS device registration
+- The operator creates a short-lived pairing challenge in the authenticated ULTRON web console, then manually enters its ID and value in the Android Device Identity screen.
+- Android requires a separate confirmation before sending a one-time proof over HTTPS.
+- The Android client uses the platform TLS trust store and hostname verification, accepts only the fixed ULTRON Render host and exact pairing path, rejects redirects, bounds timeouts and response size, and does not log the proof.
+- Android INTERNET permission is used for this explicit registration request. No device session token is issued, no authenticated device API exists, and no action executor or screen relay is enabled.
+- The web console can list and revoke registered public keys. Registration/revocation only changes registry state.
+- Physical-device validation, deployment verification, and future signed-request/session design remain separate work.
