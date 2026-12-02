@@ -368,6 +368,12 @@ class VoiceSessionActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun openGeminiDraft(text: String) {
+        if (!VoiceHandoffPolicy.isSupportedLanguage(selectedLanguage) ||
+            !VoiceHandoffPolicy.isValidTranscript(text)
+        ) {
+            status.text = "Transcript validation failed. Nothing was shared."
+            return
+        }
         val payload = JSONObject()
             .put("version", 1)
             .put("language", selectedLanguage)
