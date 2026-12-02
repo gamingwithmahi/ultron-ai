@@ -78,7 +78,10 @@ Open http://127.0.0.1:8080. On first run, create the administrator using `ULTRON
 | `ULTRON_TOKEN_ENCRYPTION_KEY` | Yes | Independent encryption key for Google OAuth tokens. |
 | `DATABASE_URL` | Production | PostgreSQL connection string; required for durable production state. |
 | `PGSSLMODE` | Production | For Render internal connections use `require` (TLS with self-signed cert support); for external endpoints use `verify-full` when possible; `disable` is local-only. |
-| `AI_PROVIDER` | If chat enabled | `gemini` or `openai`. |
+| `AI_MODE` | Optional | `cloud` (default) or `offline` (loopback Ollama only). |
+| `ULTRON_OLLAMA_URL` | Offline mode | Local Ollama endpoint; loopback only, defaults to `http://127.0.0.1:11434`. |
+| `ULTRON_LOCAL_MODEL` | Offline mode | Installed local model; defaults to `qwen2.5:3b`. |
+| `AI_PROVIDER` | Cloud mode | `gemini` or `openai`. |
 | `GEMINI_API_KEY` | Gemini | Server-side Gemini API key. |
 | `GEMINI_MODEL` | Gemini | Model identifier; defaults to `gemini-3.5-flash-lite`. |
 | `OPENAI_API_KEY` | OpenAI | Server-side OpenAI API key. |\n| `BRAVE_SEARCH_API_KEY` | Optional research | Server-side Brave Search API key; enables authenticated, rate-limited public web research. Keep private; without it the Research Engine reports not configured and does not fabricate results. |
@@ -168,3 +171,7 @@ All rights reserved.
 - Results are HTTPS-only, deduplicated by canonical URL, limited to eight sources, and include domain, retrieval timestamp, provider-supplied publication timestamp (when parseable), freshness, and a coarse domain-authority label.
 - Confidence describes evidence coverage only; it is not a factual truth score. Search snippets are leads, not verified full-text evidence. Users must open primary sources and check claim-level support.\n- Claim review extracts candidate sentences from provider snippets, keeps origin URLs/domains, and uses lexical overlap to surface possible corroboration or conflicts across different domains. These are review hints only—not semantic verification, fact-checking, or proof. Same-domain copies are not treated as independent support.
 - Research is read-only and is not connected to Gmail, WhatsApp, payments, broker execution, publishing, or any external-write executor.
+
+
+## Optional local AI mode
+See [docs/LOCAL_AI_MODE.md](docs/LOCAL_AI_MODE.md). Local mode is opt-in, loopback-only, and never silently falls back to cloud providers. A Render-hosted service cannot access an Ollama server running on a separate phone through localhost.
