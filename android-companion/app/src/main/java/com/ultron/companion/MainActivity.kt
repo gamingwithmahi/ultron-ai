@@ -698,17 +698,11 @@ class MainActivity : Activity() {
         val count = prefs.getLong(NotificationIntelligence.KEY_COUNT, 0L)
         val lastPackage = prefs.getString(NotificationIntelligence.KEY_LAST_PACKAGE, "None") ?: "None"
         val summary = buildString {
-            append("Captured notification content: NONE\
-")
-            append("Only event counts for allowlisted apps are stored locally.\
-\
-")
+            append("Captured notification content: NONE\n")
+            append("Only event counts for allowlisted apps are stored locally.\n\n")
             append("Allowed packages: ")
             append(if (allowed.isEmpty()) "None" else allowed.sorted().joinToString(", "))
-            append("\
-\
-Events counted: $count\
-Last source: $lastPackage")
+            append("\n\nEvents counted: $count\nLast source: $lastPackage")
         }
 
         val packageInput = EditText(this).apply {
