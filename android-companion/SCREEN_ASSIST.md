@@ -15,6 +15,8 @@
 2. Manually enable ULTRON Screen Assist in Android Accessibility settings.
 3. In ULTRON > Accessibility & Screen Reading, choose Enable / Disable Local Text Preview and confirm.
 4. Open the allowlisted app, then return to ULTRON and choose View Current Local Screen Preview.
+5. If you need a benign single UI click, use the separate Approval Center to approve one exact label; review the app and label carefully. Approval lasts 15 seconds and can be consumed once.
+6. Use Clear or Disable to erase the in-memory text. Leaving the process or stopping the service also clears it.
 7. Do not use this with private chats, banking, health, identity or credential apps. Sensitive package patterns are blocked, but package-name filtering cannot guarantee that every sensitive app is identified.
 
 ## Not implemented / platform limitations
