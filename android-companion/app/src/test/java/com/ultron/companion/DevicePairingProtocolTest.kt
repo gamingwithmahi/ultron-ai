@@ -33,7 +33,6 @@ class DevicePairingProtocolTest {
             DevicePairingProtocol.canonicalMessage(validChallenge, "bad")
         }
     }
-}
 
     @Test fun pairingEndpointAcceptsOnlyFixedHttpsHostAndExactPath() {
         assertTrue(DevicePairingClient.endpointIsPinnedToExpectedHost(
@@ -58,3 +57,5 @@ class DevicePairingProtocolTest {
             "https://ultron-ai-5ivx.onrender.com/api/devices/pairing/complete/extra"
         ))
     }
+
+}

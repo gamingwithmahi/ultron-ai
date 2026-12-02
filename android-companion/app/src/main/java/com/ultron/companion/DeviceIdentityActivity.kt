@@ -65,12 +65,14 @@ class DeviceIdentityActivity : Activity() {
         challengeIdInput = EditText(this).apply {
             hint = "Challenge ID (UUID from ULTRON web session)"
             setSingleLine(true)
+            isSaveEnabled = false
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF7893A5.toInt())
         }
         challengeInput = EditText(this).apply {
             hint = "43-character one-time challenge"
             setSingleLine(true)
+            isSaveEnabled = false
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF7893A5.toInt())
         }
@@ -151,8 +153,8 @@ class DeviceIdentityActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Register this Android device?")
             .setMessage(
-                "Send a one-time signed proof to:\nhttps://\${DevicePairingClient.SERVER_HOST}\n\n" +
-                    "Device: \${proof.deviceId}\nFingerprint: \${proof.fingerprintSha256}\n\n" +
+                "Send a one-time signed proof to:\nhttps://${DevicePairingClient.SERVER_HOST}\n\n" +
+                    "Device: ${proof.deviceId}\nFingerprint: ${proof.fingerprintSha256}\n\n" +
                     "This registers the public key only. It does NOT grant API access, screen access, or permission to execute actions."
             )
             .setNegativeButton("CANCEL", null)
@@ -176,12 +178,12 @@ class DeviceIdentityActivity : Activity() {
                     challengeIdInput.text.clear()
                     challengeInput.text.clear()
                     proofReport.text =
-                        "DEVICE REGISTERED SUCCESSFULLY\nDevice ID: \${registered.deviceId}\n" +
-                            "Server fingerprint: \${registered.fingerprint}\n\n" +
+                        "DEVICE REGISTERED SUCCESSFULLY\nDevice ID: ${registered.deviceId}\n" +
+                            "Server fingerprint: ${registered.fingerprint}\n\n" +
                             "STATUS: REGISTERED · NO API SESSION · NO DEVICE ACTIONS ENABLED"
                     Toast.makeText(this, "ULTRON device registered.", Toast.LENGTH_LONG).show()
                 }.onFailure { error ->
-                    proofReport.text = "REGISTRATION FAILED · \${error.message ?: "Network or server error"}\n" +
+                    proofReport.text = "REGISTRATION FAILED · ${error.message ?: "Network or server error"}\n" +
                         "Your key remains on this phone. Generate a new challenge and proof before retrying."
                 }
             }
