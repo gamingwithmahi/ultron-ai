@@ -28,3 +28,38 @@ test("audit verification detects broken links and tolerates legacy records", () 
   assert.equal(result.legacyEvents, 1);
   assert.ok(result.failures.some(item => item.reason === "chain_link_mismatch"));
 });
+
+
+test("structured approval metadata is hash-bound and excludes unapproved secret fields", () => {
+  const record = createAuditEvent({
+    id: "structured-1",
+    event: "approval.execution_claimed",
+    detail: "Approval consumed",
+    at: "2026-12-03T00:00:00.000Z",
+    approvalId: "approval-123",
+    actorId: "operator",
+    actorSessionHash: "a".repeat(64),
+    capabilityId: "gmail.send",
+    actionType: "send_message",
+    risk: "high",
+    outcome: "claimed",
+    requestDigest: "b".repeat(64),
+    actionDigest: "c".repeat(64),
+    accessToken: "must-not-be-copied",
+    actionPayload: { body: "private message" }
+  });
+  assert.equal(record.approvalId, "approval-123");
+  assert.equal(record.actorSessionHash, "a".repeat(64));
+  assert.equal(record.requestDigest, "b".repeat(64));
+  assert.equal(Object.hasOwn(record, "accessToken"), false);
+  assert.equal(Object.hasOwn(record, "actionPayload"), false);
+  assert.equal(verifyAuditChain([record]).ok, true);
+  const tampered = { ...record, outcome: "succeeded" };
+  assert.equal(verifyAuditChain([tampered]).ok, false);
+});
+
+test("legacy audit v1 hashes remain verifiable without optional metadata", () => {
+  const record = createAuditEvent({ id: "legacy-compatible", event: "login", detail: "Signed in" });
+  assert.equal(Object.hasOwn(record, "approvalId"), false);
+  assert.equal(verifyAuditChain([record]).ok, true);
+});
