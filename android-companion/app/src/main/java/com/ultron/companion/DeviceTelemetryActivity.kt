@@ -12,6 +12,12 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.URL
+import java.util.concurrent.Executors
+import javax.net.ssl.HttpsURLConnection
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
@@ -28,6 +34,9 @@ import java.util.Locale
  */
 class DeviceTelemetryActivity : Activity() {
     private lateinit var report: TextView
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var refreshGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,7 +114,8 @@ class DeviceTelemetryActivity : Activity() {
             power.isIgnoringBatteryOptimizations(packageName)
         } else true
 
-        report.text = buildString {
+        val generation = ++refreshGeneration
+        val localReport = buildString {
             appendLine("BATTERY")
             appendLine("Level: ${batteryPercent?.let { "$it%" } ?: "Unavailable"}")
             appendLine("Power: ${if (charging) "Charging / full" else "Not charging"}")
@@ -135,8 +145,57 @@ class DeviceTelemetryActivity : Activity() {
             appendLine("Device uptime: ${formatDuration(uptime)}")
             appendLine("Last refreshed: ${android.text.format.DateFormat.format("dd MMM yyyy · HH:mm:ss", System.currentTimeMillis())}")
             appendLine()
-            append("Privacy: values are read locally for this screen only. ULTRON does not transmit this report or collect device identifiers.")
+            append("Privacy: local metrics stay on this screen. Only a credential-free HTTPS health check is sent to ULTRON; no device metrics or identifiers are transmitted.")
         }
+        report.text = "$localReport\n\nULTRON SERVER LINK\nChecking HTTPS health endpoint…"
+        networkExecutor.execute {
+            val result = checkServerHealth()
+            mainHandler.post {
+                if (!isFinishing && generation == refreshGeneration) {
+                    report.text = "$localReport\n\nULTRON SERVER LINK\n$result"
+                }
+            }
+        }
+    }
+
+    private fun checkServerHealth(): String {
+        val started = SystemClock.elapsedRealtime()
+        val connection = try {
+            (URL("https://ultron-ai-5ivx.onrender.com/api/health").openConnection() as HttpsURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6000
+                readTimeout = 6000
+                useCaches = false
+                instanceFollowRedirects = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-store")
+            }
+        } catch (_: Exception) {
+            return "Unavailable · could not open secure connection"
+        }
+        return try {
+            val code = connection.responseCode
+            val latency = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText().take(4096) }.orEmpty()
+            if (code !in 200..299) return "HTTP $code · ${latency} ms · server or database reports degraded health"
+            val json = JSONObject(body)
+            val serverStatus = json.optString("status", "unknown")
+            val database = json.optString("database", "unknown")
+            "HTTP $code · ${latency} ms · ${serverStatus} · database: ${database}"
+        } catch (_: java.net.SocketTimeoutException) {
+            "Timeout · server did not respond within 6 seconds"
+        } catch (_: Exception) {
+            "Unavailable · network or server error"
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override fun onDestroy() {
+        refreshGeneration++
+        networkExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun runtimePermission(permission: String): String =
