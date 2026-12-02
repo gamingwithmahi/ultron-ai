@@ -262,7 +262,9 @@ app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
 app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter,async(q,r)=>{
  const validated=multiAgentRuntime.validateGoal(q.body&&q.body.goal);
  if(!validated.ok)return r.status(400).json({error:validated.error,code:"AGENT_GOAL_INVALID"});
- if(!process.env.GEMINI_API_KEY&&!process.env.OPENAI_API_KEY)return r.status(503).json({error:"AI provider is not configured. Add the provider key privately in Render Environment.",code:"AGENT_PROVIDER_NOT_CONFIGURED"});
+ const selectedProvider=String(process.env.AI_PROVIDER||(process.env.GEMINI_API_KEY?"gemini":"openai")).toLowerCase();
+ const providerConfigured=selectedProvider==="gemini"?!!process.env.GEMINI_API_KEY:selectedProvider==="openai"?!!process.env.OPENAI_API_KEY:false;
+ if(!providerConfigured)return r.status(503).json({error:"The selected AI provider is not configured. Add its API key privately in Render Environment or correct AI_PROVIDER.",code:"AGENT_PROVIDER_NOT_CONFIGURED"});
  try{
   const result=await multiAgentRuntime.runMultiAgentTask({goal:validated.goal,generateReply:generateAssistantReply});
   if(result.error)return r.status(502).json({error:result.error,agents:result.agents||[],code:"AGENT_RUN_FAILED"});
