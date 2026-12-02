@@ -1,4 +1,5 @@
 name: ULTRON CI
+# Gmail and WhatsApp external-action safeguards are covered by the automated suite.
 
 on:
   push:
