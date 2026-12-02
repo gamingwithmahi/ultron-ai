@@ -523,7 +523,7 @@ async function loadGoogleIntegrations(){
    if(item){action=(isSend?'<button class="integration-button" data-google-send-verify>VERIFY SEND SCOPE</button>':allowed?'<button class="integration-button" data-google-read="'+service+'">VIEW RECENT</button>':'<span class="integration-state warn">READ ACCESS DISABLED</span>')+'<button class="integration-button danger" data-google-disconnect="'+service+'">DISCONNECT</button>'}
    else action=data.configured&&data.storageReady?(allowed?'<a class="integration-button" href="/api/integrations/google/'+service+'/connect">CONNECT GOOGLE</a>':'<span class="integration-state warn">'+(isSend?"ENABLE SEND PERMISSION":"ENABLE READ ACCESS")+'</span>'):'<span class="integration-state warn">SETUP REQUIRED</span>';
    return '<article class="integration-card"><div class="integration-icon">'+(service==="calendar"?"▦":"✉")+'</div><div class="integration-info"><b>'+label+'</b><small>'+detail+'</small><em>'+(isSend?"SEND-ONLY OAUTH SCOPE · APPROVAL REQUIRED":"READ-ONLY PERMISSION · NO WRITE ACCESS")+'</em></div>'+action+'</article>';
-  }).join(""););
+  }).join("");
   if(!data.storageReady)root.insertAdjacentHTML("beforeend",'<div class="empty-state">PostgreSQL is required for secure OAuth state and token storage.</div>');
   if(!data.configured)root.insertAdjacentHTML("beforeend",'<div class="integration-help">Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and ULTRON_TOKEN_ENCRYPTION_KEY in Render. See <a href="https://github.com/gamingwithmahi/ultron-ai/blob/main/docs/GOOGLE_OAUTH.md" target="_blank" rel="noopener">Google setup guide ↗</a>.</div>');
  }catch(error){root.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
