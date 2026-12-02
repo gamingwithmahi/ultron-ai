@@ -38,7 +38,7 @@
         <a class="nav-link" href="#configuration-vault"><span>⌑</span> Configuration Vault</a>
         <a class="nav-link" href="#integrations"><span>◎</span> Integrations</a>
         <a class="nav-link" href="#capabilities"><span>✧</span> Capabilities</a>
-        <a class="nav-link" href="#security"><span>⬡</span> Security Center</a><a class="nav-link" href="#privacy-controls"><span>◈</span> Privacy Controls</a>
+        <a class="nav-link" href="#security"><span>⬡</span> Security Center</a><a class="nav-link" href="#system-control"><span>⌘</span> OS & Device Control</a><a class="nav-link" href="#privacy-controls"><span>◈</span> Privacy Controls</a>
         <a class="nav-link" href="#memory"><span>◉</span> Memory Engine</a><a class="nav-link" href="#tasks"><span>☷</span> Task Queue</a><a class="nav-link" href="#job-center"><span>⚙</span> Background Jobs</a><a class="nav-link" href="#workflow-center"><span>◇</span> Workflows & Reminders</a>
       </nav>
       <div class="sidebar-bottom">
@@ -122,6 +122,31 @@
         </form>
         <small class="workspace-note">Privacy controls govern ULTRON application access. They cannot control provider-side retention after data has been sent to an enabled AI or Google service. Disable a setting before using sensitive conversations.</small>
       </section>
+
+      <section class="panel registry-center" id="system-control">
+        <div class="panel-head"><div><span class="eyebrow">LOCAL DEVICE BRIDGE · DEFAULT DENY</span><h2>OS & <span>Device Control</span></h2></div><span class="live-tag"><i></i> PROPOSAL ONLY</span></div>
+        <div class="privacy-intro"><b>Operator-controlled device access.</b><p>Requests are checked against risk policy and recorded in the audit trail. This hosted server has no local device executor; nothing on your phone or PC is changed by submitting a request here.</p></div>
+        <div class="security-live-grid" id="system-control-summary"><div><b>19</b><small>POLICY ACTIONS</small></div><div><b>OFF</b><small>EMERGENCY STOP</small></div><div><b>0</b><small>CONNECTED DEVICE AGENTS</small></div><div><b>DENY</b><small>UNKNOWN ACTIONS</small></div></div>
+        <div class="workspace-grid">
+          <form id="system-control-request-form" class="workspace-form">
+            <h3>REQUEST A DEVICE CAPABILITY</h3>
+            <label>CAPABILITY<select name="action" required><option value="telemetry.read">Read telemetry</option><option value="app.open">Open application</option><option value="volume.set">Set volume</option><option value="brightness.set">Set brightness</option><option value="file.search">Search files</option><option value="file.create">Create file (review)</option><option value="file.edit">Edit file (review)</option><option value="shell.execute">Shell command (disabled / review)</option><option value="process.kill">Stop process (review)</option><option value="file.delete">Delete file (review)</option><option value="gui.interact">GUI interaction (review)</option><option value="sensor.camera">Camera (explicit consent)</option><option value="sensor.microphone">Microphone (explicit consent)</option><option value="sensor.location">Location (explicit consent)</option><option value="device.remote_control">Remote device control (review)</option><option value="actuator.set">Hardware actuator (review)</option><option value="power.off">Power off (review)</option><option value="money.transfer">Money transfer (blocked)</option><option value="trading.real_execute">Real trading (blocked)</option></select></label>
+            <label>EXPLICIT TARGET<input name="target" maxlength="240" placeholder="e.g. paired Android device / selected folder"></label>
+            <label>OPTIONAL PARAMETERS (JSON)<textarea name="args" rows="3" maxlength="1000" placeholder='{"level":30}'></textarea></label>
+            <button class="primary-button" type="submit">CHECK POLICY & RECORD REQUEST</button>
+            <div id="system-control-result" class="action-feedback" role="status" aria-live="polite">No device-control request submitted.</div>
+          </form>
+          <div class="workspace-form">
+            <h3>EMERGENCY OVERRIDE</h3>
+            <p>Emergency Stop suspends new device-control proposals. It does not replace physical emergency stops or hardware safety circuits.</p>
+            <button class="secondary-button" id="system-emergency-stop" type="button">ACTIVATE EMERGENCY STOP</button>
+            <div id="system-control-state" class="action-feedback" role="status" aria-live="polite">Loading control state…</div>
+            <h3>CAPABILITY STATUS</h3><div id="system-control-capabilities" class="security-capability-matrix"><div class="empty-state">Loading capability policy…</div></div>
+          </div>
+        </div>
+        <small class="workspace-note">Shell execution, GUI automation, sensors, remote control, file mutation, power control and hardware actuators remain disabled until a separately paired local agent, OS permission flow, bounded executor and independent safety tests are implemented. Approval does not unlock execution.</small>
+      </section>
+
       <section class="panel integrations-center" id="integrations">
         <div class="panel-head"><div><span class="eyebrow">ACCOUNT AUTHORIZATION</span><h2>Google <span>Integrations</span></h2></div><span class="live-tag"><i></i> READ-ONLY MODE</span></div>
         <div id="google-integrations" class="integration-list"><div class="empty-state">Sign in to inspect Google account connections.</div></div>
