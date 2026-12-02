@@ -558,7 +558,8 @@ function renderAgentRun(run){
  const result=run.result;
  if(!result){root.textContent="Agent job completed without a report. Check the job record.";return}
  const reports=(result.agents||[]).map(agent=>agent.name+" · "+agent.status.toUpperCase()+"\n"+(agent.result||agent.error||"No report")).join("\n\n");
- root.textContent="RUN "+result.id+" · "+result.status.toUpperCase()+"\n\n"+reports+"\n\nCOORDINATOR · "+result.coordinator.status.toUpperCase()+"\n"+result.coordinator.result+"\n\nSAFETY: NO TOOLS · NO CODE CHANGES · NO EXTERNAL ACTIONS";
+ const reviews=(result.peerReviews||[]).map(review=>review.reviewer+" PEER REVIEW · "+review.status.toUpperCase()+"\nTarget: "+review.target+"\n"+(review.result||review.error||"No review available")).join("\n\n");
+ root.textContent="RUN "+result.id+" · "+result.status.toUpperCase()+"\n\nSPECIALIST REPORTS\n"+reports+"\n\nINDEPENDENT PEER REVIEWS\n"+(reviews||"No peer reviews available.")+"\n\nCOORDINATOR · "+result.coordinator.status.toUpperCase()+"\n"+result.coordinator.result+"\n\nSAFETY: NO TOOLS · NO CODE CHANGES · NO EXTERNAL ACTIONS";
 }
 async function pollAgentRun(id,attempt=0){
  if(activeAgentPoll!==id)return;
