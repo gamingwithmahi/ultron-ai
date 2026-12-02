@@ -7,7 +7,8 @@ test("Google connector requests read-only scopes separately", () => {
   assert.deepEqual(oauth.SCOPES.gmail, ["https://www.googleapis.com/auth/gmail.metadata"]);
   assert.deepEqual(oauth.SCOPES.calendar, ["https://www.googleapis.com/auth/calendar.readonly"]);
   assert.ok(!JSON.stringify(oauth.SCOPES).includes("gmail.readonly"));
-  assert.ok(!JSON.stringify(oauth.SCOPES).includes("gmail.send"));
+  assert.deepEqual(oauth.SCOPES.gmail_send, ["https://www.googleapis.com/auth/gmail.send"]);
+  assert.ok(!oauth.SCOPES.gmail.includes(oauth.SCOPES.gmail_send[0]));
   assert.ok(!JSON.stringify(oauth.SCOPES).includes("calendar.events"));
 });
 test("Google token encryption authenticates ciphertext", () => {
