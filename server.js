@@ -17,6 +17,7 @@ const auditRepository=require("./lib/audit-repository");
 const capabilityPolicy=require("./lib/capability-policy");
 const capabilityGuard=require("./lib/capability-guard");
 const systemHealth=require("./lib/system-health");
+const proactiveEngine=require("./lib/proactive-engine");
 const securityEvents=require("./lib/security-events");
 const agentOrchestrator=require("./lib/agent-orchestrator");
 const memorySearch=require("./lib/memory-search");
@@ -38,7 +39,7 @@ const {validateProductionEnvironment}=require("./lib/production-config");
 const bootstrapAdmin=require("./lib/admin-bootstrap");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
-const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],privacySettings:privacyPolicy.normalizePrivacySettings()},writeQueue=Promise.resolve();
+const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings()},writeQueue=Promise.resolve();
 const pgSslMode=String(process.env.PGSSLMODE||"require").toLowerCase();
 if(!["verify-full","require","disable"].includes(pgSslMode))throw new Error("PGSSLMODE must be verify-full, require, or disable");
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:pgSslMode==="disable"?false:{rejectUnauthorized:pgSslMode==="verify-full"},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000}):null;
@@ -49,7 +50,7 @@ const authLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft-7",legacyHeaders:false});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
-async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
+async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
 function audit(event,detail){const head=store.audit[0];const previousHash=head&&head.version===1&&head.hash?head.hash:null;store.audit.unshift(auditLog.createAuditEvent({id:crypto.randomUUID(),event,detail,at:new Date().toISOString()},previousHash));store.audit=store.audit.slice(0,300)}
 function notify(type,title,message){const item={id:crypto.randomUUID(),type:String(type).slice(0,32),title:String(title).slice(0,100),message:String(message||"").slice(0,240),createdAt:new Date().toISOString(),readAt:null};store.notifications.unshift(item);store.notifications=store.notifications.slice(0,150);return item}
 function securityAlert(title,message,minimumIntervalMs=60000){const now=Date.now();if(now-lastSecurityAlertAt<minimumIntervalMs)return null;lastSecurityAlertAt=now;return notify("security",title,message)}
@@ -235,6 +236,26 @@ app.get("/api/auth/me",async(q,r)=>{const s=await session(q);r.set("Cache-Contro
 app.post("/api/auth/logout",auth,checkCsrf,async(q,r)=>{sessions.delete(q.sessionId);if(pool)await pool.query("DELETE FROM ultron_sessions WHERE session_hash=$1",[crypto.createHash("sha256").update(q.sessionId).digest("hex")]);r.clearCookie("ultron_session",{path:"/",sameSite:"Strict",secure:SECURE});r.clearCookie("ultron_csrf",{path:"/",sameSite:"Strict",secure:SECURE});r.json({ok:true})});
 app.post("/api/auth/password",auth,checkCsrf,passwordChangeLimiter,async(q,r)=>{const{currentPassword,newPassword,confirmPassword}=q.body||{};if(typeof currentPassword!=="string"||typeof newPassword!=="string"||typeof confirmPassword!=="string")return r.status(400).json({error:"Provide your current password and confirm the new password."});if(newPassword.length<12||newPassword.length>128)return r.status(400).json({error:"New password must be 12–128 characters."});if(newPassword!==confirmPassword)return r.status(400).json({error:"New password confirmation does not match."});if(equal(currentPassword,newPassword))return r.status(400).json({error:"Choose a new password different from the current password."});if(!store.admin||!(await verifyPassword(currentPassword,store.admin.password))){audit("auth.password_change_failed","Rejected password change with invalid current password");securityAlert("Password change rejected","A password change was rejected because the current password did not verify.");await persist();return r.status(401).json({error:"Current password is incorrect."})}const previousHash=store.admin.password;store.admin.password=await hashPassword(newPassword);audit("auth.password_changed","Administrator password changed; all previous sessions revoked");try{await persist({revokeSessions:true})}catch(error){store.admin.password=previousHash;store.audit.shift();throw error}sessions.clear();await newSession(q,r);r.set("Cache-Control","no-store");r.json({ok:true,sessionsRevoked:true,message:"Password updated. Other active sessions have been revoked."})});
 app.get("/api/overview",auth,(_q,r)=>r.json({assistant:"ULTRON",mode:"SECURE FOUNDATION",security:"approval_required",agents:[{id:"personal",name:"Personal Assistant",state:"standby"},{id:"research",name:"Research Agent",state:"standby"},{id:"memory",name:"Memory Engine",state:"planned"},{id:"communications",name:"Communications",state:"planned"},{id:"market",name:"Market Intelligence",state:"simulation"}],activity:store.audit.slice(0,8).map(x=>({time:x.at,label:x.detail,kind:x.event}))}));
+
+app.get("/api/proactivity",auth,(_q,r)=>{
+ const settings=proactiveEngine.normalizeSettings(store.proactivity);
+ const latest=store.notifications.filter(item=>String(item.type||"").startsWith("proactive")).slice(0,20);
+ r.set("Cache-Control","no-store");r.json({settings,monitor:{mode:"server_health_only",intervalSeconds:settings.intervalSeconds,externalSensors:false,externalActions:false},recentAlerts:latest});
+});
+app.patch("/api/proactivity",auth,checkCsrf,async(q,r)=>{
+ const current=proactiveEngine.normalizeSettings(store.proactivity),input=q.body||{};
+ if(input.enabled!==undefined&&typeof input.enabled!=="boolean")return r.status(400).json({error:"enabled must be a boolean"});
+ store.proactivity=proactiveEngine.normalizeSettings({...current,...input});
+ audit("proactivity.settings_updated","Proactive monitoring settings updated");
+ await persist();r.set("Cache-Control","no-store");r.json({settings:store.proactivity,executionEnabled:false});
+});
+app.post("/api/agents/plan",auth,checkCsrf,(q,r)=>{
+ const plan=proactiveEngine.createAgentPlan({goal:q.body&&q.body.goal,maxSteps:q.body&&q.body.maxSteps});
+ if(plan.error)return r.status(400).json({error:plan.error});
+ audit("agents.plan_created","Multi-agent plan proposal created: "+plan.goal.slice(0,100));
+ r.status(201).json({plan});
+});
+
 app.get("/api/agents",auth,async(_q,r)=>{
  const connectedServices=[];
  const googleWorkspaceReadAccessEnabled=privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceReadAccessEnabled;
@@ -639,5 +660,27 @@ load().then(async()=>{
 const seeded=await bootstrapAdmin({store,persist,audit,hashPassword,env:process.env});if(seeded)console.info("ULTRON initial administrator provisioned");
 const worker=pool?createJobWorker({pool,concurrency:2,pollMs:2000}):null;if(worker)worker.start();
 const approvalSlaScheduler=pool?createApprovalSlaScheduler({pool}):null;if(approvalSlaScheduler)approvalSlaScheduler.start();
+
+const proactiveMonitor=proactiveEngine.createProactiveMonitor({
+ getSettings:()=>store.proactivity,
+ getSnapshot:async()=>{
+  const cpuStart=process.cpuUsage(),wallStart=process.hrtime.bigint();
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const cpu=process.cpuUsage(cpuStart),elapsed=Number(process.hrtime.bigint()-wallStart)/1000;
+  const cpuPercent=systemHealth.calculateProcessCpuPercent(cpu,elapsed,require("node:os").cpus().length);
+  const memory=process.memoryUsage(),heapUsedPercent=memory.heapTotal?memory.heapUsed/memory.heapTotal*100:0;
+  let databaseStatus=pool?"connected":"local_json",databaseLatencyMs=null;
+  if(pool){const started=process.hrtime.bigint();try{await pool.query("SELECT 1");databaseLatencyMs=Number(process.hrtime.bigint()-started)/1e6}catch{databaseStatus="unavailable";databaseLatencyMs=Number(process.hrtime.bigint()-started)/1e6}}
+  return{cpuPercent,heapUsedPercent,databaseStatus,databaseLatencyMs};
+ },
+ onAlert:async(alert,meta)=>{
+  notify(meta.recovered?"proactive_recovery":"proactive_alert",alert.title,alert.message);
+  audit("proactivity."+(meta.recovered?"recovered":"alert"),alert.title+": "+alert.message);
+  await persist();
+ },
+ intervalMs:store.proactivity.intervalSeconds*1000
+});
+await proactiveMonitor.start();
+
 const server=app.listen(PORT,HOST,()=>console.info("ULTRON v2.2 running on "+HOST+":"+PORT+" | storage: "+(pool?"PostgreSQL":"local JSON")+" | worker: "+(worker?"active":"disabled")));
-const shutdown=createShutdownHandler({server,worker:approvalSlaScheduler?{stop:async()=>{await approvalSlaScheduler.stop();if(worker)await worker.stop()}}:worker,pool});process.on("SIGTERM",()=>{void shutdown("SIGTERM")});process.on("SIGINT",()=>{void shutdown("SIGINT")})}).catch(e=>{console.error("ULTRON startup failed:",{errorName:String(e&&e.name||"Error"),errorCode:String(e&&e.code||"STARTUP_FAILURE")});process.exit(1)});
+const shutdown=createShutdownHandler({server,worker:{stop:async()=>{await proactiveMonitor.stop();if(approvalSlaScheduler)await approvalSlaScheduler.stop();if(worker)await worker.stop()}},pool});process.on("SIGTERM",()=>{void shutdown("SIGTERM")});process.on("SIGINT",()=>{void shutdown("SIGINT")})}).catch(e=>{console.error("ULTRON startup failed:",{errorName:String(e&&e.name||"Error"),errorCode:String(e&&e.code||"STARTUP_FAILURE")});process.exit(1)});

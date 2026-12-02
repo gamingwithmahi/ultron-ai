@@ -425,3 +425,25 @@ test("Computer Vision is authenticated, opt-in, bounded, and does not persist im
 test("Saving Computer Vision privacy OFF stops camera and clears the selected image preview",()=>{const client=require("node:fs").readFileSync(require.resolve("../public/app.js"),"utf8");assert.match(client,/if\(!privacySettings\.computerVisionEnabled\)\{stopVisionCamera\(\);clearVisionSelection\(\);\}/);assert.match(client,/function clearVisionSelection\(\)/);assert.match(client,/visionBlob=null/)});
 
 test("Computer Vision camera capture is user-started, local-first, and explicitly stopped",()=>{const fs=require("node:fs"),html=fs.readFileSync(require.resolve("../public/index.html"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");assert.ok(html.includes('id="vision-camera-start"')&&html.includes('id="vision-camera-capture"')&&html.includes('id="vision-camera-stop"'));assert.ok(client.includes("getUserMedia"));assert.ok(client.includes("stopVisionCamera"));assert.ok(client.includes("pagehide"));assert.ok(client.includes("LOCAL PREVIEW ONLY"))});
+
+test("proactive monitoring evaluates bounded health triggers and respects disabled state",()=>{
+ const engine=require("../lib/proactive-engine");
+ const alerts=engine.evaluateHealthTriggers({cpuPercent:92,heapUsedPercent:90,databaseStatus:"unavailable"},{enabled:true});
+ assert.deepEqual(alerts.map(item=>item.key),["cpu_high","heap_high","database_down"]);
+ assert.deepEqual(engine.evaluateHealthTriggers({cpuPercent:99},{enabled:false}),[]);
+ const normalized=engine.normalizeSettings({cpuThresholdPercent:1000,intervalSeconds:1});
+ assert.equal(normalized.cpuThresholdPercent,99);assert.equal(normalized.intervalSeconds,30);
+});
+test("multi-agent plans decompose goals into specialist steps without enabling execution",()=>{
+ const engine=require("../lib/proactive-engine");
+ assert.match(engine.createAgentPlan({goal:"short"}).error,/at least 8/);
+ const plan=engine.createAgentPlan({goal:"Audit application security and prepare release"});
+ assert.equal(plan.steps.length,4);assert.equal(plan.steps[0].agent,"research");assert.equal(plan.steps[1].agent,"coding");assert.equal(plan.steps[2].agent,"security");assert.equal(plan.steps[3].agent,"coordinator");
+ assert.equal(plan.executionEnabled,false);assert.equal(plan.externalActionsEnabled,false);assert.equal(plan.safety.realMoneyTradingEnabled,false);
+});
+test("proactivity and agent planning APIs are authenticated, CSRF protected for writes, and wired to admin UI",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),html=fs.readFileSync(require.resolve("../public/index.html"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8");
+ assert.ok(server.includes('app.get("/api/proactivity",auth'));assert.ok(server.includes('app.patch("/api/proactivity",auth,checkCsrf'));assert.ok(server.includes('app.post("/api/agents/plan",auth,checkCsrf'));
+ assert.ok(html.includes('id="proactivity-agents"'));assert.ok(html.includes('id="agent-plan-form"'));assert.ok(client.includes('api("/api/agents/plan"'));
+ assert.ok(server.includes("proactiveEngine.createProactiveMonitor"));assert.ok(server.includes("await proactiveMonitor.start()"));
+});

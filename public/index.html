@@ -163,6 +163,28 @@
  <small class="workspace-note">Heuristic assistance based on message metadata and existing workspace records. Email bodies, links and attachments are not opened. Drafts are suggestions only; no email is sent and no calendar event is changed.</small>
 </section>
 <section class="panel registry-center" id="agent-registry"><div class="panel-head"><div><span class="eyebrow">CAPABILITY & PERMISSION DIRECTORY</span><h2>Agent <span>Registry</span></h2></div><button class="secondary-button compact-button" id="agents-refresh" type="button">↻ REFRESH AGENTS</button></div><div class="registry-summary" id="registry-summary">Loading verified agent capabilities…</div><div class="registry-grid" id="registry-grid"><div class="empty-state">Sign in to inspect agent capabilities.</div></div><small class="workspace-note">Statuses reflect configured capabilities. Planned agents cannot run. Approval records never execute actions.</small></section>
+<section class="panel executive-brain" id="proactivity-agents">
+ <div class="panel-head"><div><span class="eyebrow">PROACTIVE INTELLIGENCE & DELEGATION</span><h2>Proactivity <span>& Multi-Agent Studio</span></h2></div><button class="secondary-button compact-button" id="proactivity-refresh" type="button">↻ REFRESH</button></div>
+ <div id="proactivity-status" class="executive-decision" aria-live="polite">Loading proactive monitoring status…</div>
+ <div class="workspace-grid">
+  <form id="proactivity-settings-form" class="workspace-form">
+   <h3>PROACTIVE MONITORING</h3>
+   <label><input type="checkbox" name="enabled" checked> Enable server health alerts</label>
+   <label>CPU ALERT THRESHOLD (%)<input type="number" name="cpuThresholdPercent" min="50" max="99" value="85"></label>
+   <label>HEAP ALERT THRESHOLD (%)<input type="number" name="heapThresholdPercent" min="50" max="99" value="85"></label>
+   <label>DATABASE LATENCY ALERT (MS)<input type="number" name="databaseLatencyThresholdMs" min="250" max="10000" value="1500"></label>
+   <label>ALERT COOLDOWN (MINUTES)<input type="number" name="cooldownMinutes" min="5" max="240" value="15"></label>
+   <button class="primary-button" type="submit">SAVE MONITOR SETTINGS</button>
+  </form>
+  <form id="agent-plan-form" class="workspace-form">
+   <h3>SPECIALIST AGENT DELEGATION</h3>
+   <label>DESCRIBE A LARGE GOAL<textarea name="goal" minlength="8" maxlength="1000" rows="4" required placeholder="e.g. Audit my application and prepare a secure release plan"></textarea></label>
+   <button class="primary-button" type="submit">CREATE MULTI-AGENT PLAN</button>
+   <div id="agent-plan-result" class="executive-decision" aria-live="polite">Research, coding, security and coordinator roles will prepare a proposal. No agents execute external actions.</div>
+  </form>
+ </div>
+ <small class="workspace-note">Proactive alerts currently monitor ULTRON server CPU, Node.js heap and configured database health only. No microphone, camera, location or third-party sensor is monitored. Agent delegation creates reviewable plans; it does not execute code or external actions.</small>
+</section>
 <section class="panel executive-brain" id="executive-brain">
  <div class="panel-head"><div><span class="eyebrow">CENTRAL INTELLIGENCE & GOVERNANCE</span><h2>ULTRON <span>Executive Brain</span></h2></div><button class="secondary-button compact-button" id="executive-brain-refresh" type="button">↻ REFRESH BRAIN</button></div>
  <div class="executive-brain-status" id="executive-brain-status">Loading central orchestrator…</div>
