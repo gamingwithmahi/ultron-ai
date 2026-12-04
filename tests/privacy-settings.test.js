@@ -39,3 +39,23 @@ test("enabled privacy categories are selectively passed into assistant context",
   const memories = [{ title: "memory" }], tasks = [{ title: "task" }], approvals = [{ title: "approval" }];
   assert.deepEqual(privacy.buildAssistantInputs({ settings, messages, memories, tasks, approvals }), { messages, memories, tasks, approvals });
 });
+
+test("voice and Android screen relay sources are denied unless their privacy controls are enabled", () => {
+  assert.deepEqual(privacy.validateContextSources({ settings: privacy.DEFAULT_PRIVACY_SETTINGS, voiceInput: true }), {
+    ok: false,
+    code: "PRIVACY_VOICE_DISABLED",
+    error: "Voice features are disabled in Privacy Controls."
+  });
+  assert.deepEqual(privacy.validateContextSources({ settings: privacy.DEFAULT_PRIVACY_SETTINGS, screenContextRelay: true }), {
+    ok: false,
+    code: "PRIVACY_SCREEN_CONTEXT_DISABLED",
+    error: "Android screen context relay is disabled in Privacy Controls."
+  });
+  const enabled = {
+    ...privacy.DEFAULT_PRIVACY_SETTINGS,
+    voiceFeaturesEnabled: true,
+    screenContextRelayEnabled: true
+  };
+  assert.deepEqual(privacy.validateContextSources({ settings: enabled, voiceInput: true, screenContextRelay: true }), { ok: true });
+  assert.deepEqual(privacy.validateContextSources({ settings: enabled, voiceInput: false, screenContextRelay: false }), { ok: true });
+});
