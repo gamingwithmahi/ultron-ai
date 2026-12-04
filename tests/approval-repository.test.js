@@ -258,7 +258,7 @@ test("explicit direct-send command receives atomic one-time authorization withou
  assert.equal(result.value.authorizationMode,"explicit_operator_command");
  assert.equal(result.value.executionEnabled,false);
  assert.equal(result.value.executionStatus,"not_executed");
- assert.ok(calls.some(x=>x.sql.includes("communication.direct_command_authorized")||x.sql.includes("INSERT INTO ultron_audit_events")));
+ assert.ok(calls.some(x=>x.sql.includes("communication.direct_command_authorized")||x.sql.includes("INSERT INTO ultron_audit (")));
 });
 
 test("direct command authorization rejects a different authenticated session",async()=>{
