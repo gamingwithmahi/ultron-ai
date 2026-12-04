@@ -68,13 +68,32 @@ test("PostgreSQL serializes concurrent one-time approval claims", {
         actionPayload: { to: "person@example.com", subject: "Approved", body: "Exact body" }
       }, now, "operator", sessionId).value;
       approvalPolicy.reviewApproval(item, "approved", now, "operator", "operator", sessionId);
-      const digest = approvalRepository.externalActionDigest(item);
       await setup.query(
         "INSERT INTO ultron_approvals (id,payload,revision) VALUES ($1,$2::jsonb,1)",
         [item.id, JSON.stringify(item)]
       );
 
-      const attempt = () => approvalRepository.claimApprovedAction(pool, {
+      const persistedBeforeRace = await setup.query("SELECT payload FROM ultron_approvals WHERE id=$1", [item.id]);
+      const digest = approvalRepository.externalActionDigest(persistedBeforeRace.rows[0].payload);
+      let connected = 0;
+      let releaseBothConnections;
+      const bothConnectionsReady = new Promise(resolve => { releaseBothConnections = resolve; });
+      const racePool = {
+        connect: async () => {
+          const client = await testPool.connect();
+          connected += 1;
+          if (connected === 2) releaseBothConnections();
+          await bothConnectionsReady;
+          try {
+            await client.query("SET search_path TO \"" + schema + "\"");
+            return client;
+          } catch (error) {
+            client.release();
+            throw error;
+          }
+        }
+      };
+      const attempt = () => approvalRepository.claimApprovedAction(racePool, {
         id: item.id,
         operatorId: "operator",
         sessionId,
