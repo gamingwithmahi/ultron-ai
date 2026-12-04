@@ -63,6 +63,57 @@ test("Gemini is the default provider when its key is configured", async () => {
   });
 });
 
+test("Gemini uses only the pinned HTTPS ULTRON Oregon relay when configured", async () => {
+  const previousFetch = global.fetch;
+  const relayToken = "r".repeat(64);
+  await withEnv({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "test-gemini-key",
+    GEMINI_MODEL: "gemini-test",
+    GEMINI_RELAY_URL: "https://ultron-gemini-relay-oregon.onrender.com",
+    GEMINI_RELAY_TOKEN: relayToken
+  }, async () => {
+    let request;
+    global.fetch = async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "Relay reply" }] } }]
+      }), { status: 200 });
+    };
+    try {
+      const result = await generateAssistantReply([{ role: "user", content: "Hello through relay" }]);
+      assert.equal(result.text, "Relay reply");
+      assert.equal(request.url, "https://ultron-gemini-relay-oregon.onrender.com/v1beta/models/gemini-test:generateContent");
+      assert.equal(request.options.headers.Authorization, "Bearer " + relayToken);
+      assert.equal(request.options.headers["x-goog-api-key"], "test-gemini-key");
+    } finally {
+      global.fetch = previousFetch;
+    }
+  });
+});
+
+test("Gemini refuses untrusted or incomplete relay configuration before network access", async () => {
+  const previousFetch = global.fetch;
+  await withEnv({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "test-gemini-key",
+    GEMINI_RELAY_URL: "https://untrusted-proxy.example",
+    GEMINI_RELAY_TOKEN: "r".repeat(64)
+  }, async () => {
+    let called = false;
+    global.fetch = async () => { called = true; throw new Error("network must not be called"); };
+    try {
+      await assert.rejects(
+        generateAssistantReply([{ role: "user", content: "Hello" }]),
+        error => error.status === 503 && /not an approved ULTRON relay endpoint/.test(error.message)
+      );
+      assert.equal(called, false);
+    } finally {
+      global.fetch = previousFetch;
+    }
+  });
+});
+
 test("Gemini defaults to the current supported Flash model", async () => {
   const previousFetch = global.fetch;
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key", GEMINI_MODEL: undefined }, async () => {
