@@ -235,6 +235,13 @@ test("one-time external action claim binds exact approved payload and consumes i
  assert.ok(statements.some(x=>x.sql==="COMMIT"));
 });
 
+test("external action digest is stable when PostgreSQL jsonb reorders payload keys",async()=>{
+ const now=new Date("2026-12-04T02:00:00.000Z");
+ const item=policy.createApprovalRecord({title:"Canonical action digest",details:"Digest must not depend on JSON object key order.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},now,"operator","session-alpha").value;
+ const reordered=JSON.parse(JSON.stringify(item));
+ reordered.actionPayload={body:"Exact body",to:"person@example.com",subject:"Approved"};
+ assert.equal(repository.externalActionDigest(reordered),repository.externalActionDigest(item));
+});
 test("one-time external action claim rejects a changed recipient or message digest",async()=>{
  const now=new Date("2026-12-02T12:00:00.000Z");
  const session="session-alpha";
