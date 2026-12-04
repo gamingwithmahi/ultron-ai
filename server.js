@@ -41,6 +41,7 @@ const researchEngine=require("./lib/research-engine");
 const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
 const auditLog=require("./lib/audit-log");
+const dataExport=require("./lib/data-export");
 const readiness=require("./lib/readiness");
 const privacyPolicy=require("./lib/privacy-settings");
 const {validateProductionEnvironment}=require("./lib/production-config");
@@ -888,9 +889,10 @@ app.get("/api/system/diagnostics",auth,async(_q,r)=>{
 });
 app.get("/api/export",auth,async(_q,r)=>{
  if(!privacyPolicy.normalizePrivacySettings(store.privacySettings).dataExportEnabled)return r.status(403).json({error:"Data export is disabled in Privacy Controls",code:"PRIVACY_EXPORT_DISABLED"});
- const backup={format:"ultron-backup",schemaVersion:1,exportedAt:new Date().toISOString(),data:{approvals:store.approvals,audit:store.audit,tasks:store.tasks,memories:store.memories,notifications:store.notifications,focusSessions:store.focusSessions,reminders:store.reminders,workflows:store.workflows,privacySettings:store.privacySettings}};
- const stamp=new Date().toISOString().replace(/[:.]/g,"-");
- r.set("Cache-Control","no-store");r.set("Content-Type","application/json; charset=utf-8");r.set("Content-Disposition",'attachment; filename="ultron-backup-'+stamp+'.json"');r.send(JSON.stringify(backup,null,2));
+ const exportedAt=new Date();
+ const backup=pool?await dataExport.createPostgresExport(pool,store,exportedAt):dataExport.createLocalExport(store,exportedAt);
+ const stamp=exportedAt.toISOString().replace(/[:.]/g,"-");
+ r.set("Cache-Control","no-store");r.set("Content-Type","application/json; charset=utf-8");r.set("Content-Disposition",'attachment; filename="ultron-export-'+stamp+'.json"');r.send(JSON.stringify(backup,null,2));
 });
 
 app.get("/api/assistant/status",auth,(_q,r)=>{const provider=String(process.env.AI_PROVIDER||(process.env.GEMINI_API_KEY?"gemini":"openai")).toLowerCase();const model=provider==="gemini"?(process.env.GEMINI_MODEL||"gemini-3.8-flash"):(process.env.OPENAI_MODEL||"gpt-6.2-astra");const configured=provider==="gemini"?!!process.env.GEMINI_API_KEY:provider==="openai"?!!process.env.OPENAI_API_KEY:false;r.json({configured,provider,model,voiceConfigured:!!(String(process.env.ELEVENLABS_API_KEY||"").trim()&&String(process.env.ELEVENLABS_VOICE_ID||"").trim()),voiceApiKeyConfigured:!!String(process.env.ELEVENLABS_API_KEY||"").trim(),voiceIdConfigured:!!String(process.env.ELEVENLABS_VOICE_ID||"").trim(),toolsEnabled:false,conversationStorage:"client-session-only"});});
