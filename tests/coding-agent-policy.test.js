@@ -24,3 +24,8 @@ test("rejects credential-like material and duplicate paths",()=>{
 test("advertises no shell, network, direct writes, or delete capability",()=>{
  const capabilities=getCodingAgentCapabilities(); assert.equal(capabilities.canRunShellCommands,false); assert.equal(capabilities.canAccessNetwork,false); assert.equal(capabilities.canWriteWorkspaceFiles,false); assert.equal(capabilities.canDeleteFiles,false); assert.equal(capabilities.requiresHumanApprovalBeforeAnyFutureApply,true);
 });
+
+test("rejects multi-file header smuggling inside a single-file patch",()=>{
+ const result=proposal({path:"lib/example.js",operation:"modify",patch:"--- a/lib/example.js\n+++ b/lib/example.js\n@@ -1 +1 @@\n-old\n+new\n--- a/lib/other.js\n+++ b/lib/other.js\n@@ -1 +1 @@\n-x\n+y\n"});
+ assert.equal(result.ok,false);assert.match(result.error,/exactly one old and one new file header/);
+});
