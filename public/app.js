@@ -66,7 +66,7 @@ async function api(url,options={}){const headers={Accept:"application/json",...(
 async function refreshCsrf(){const b=await api("/api/auth/bootstrap",{cache:"no-store",headers:{"Cache-Control":"no-cache"}});csrfToken=b.csrfToken;return b}
 function setAuthScreen(show){$("auth-screen").classList.toggle("visible",show);$("logout-btn").hidden=show}
 function showAuthMode(configured){authMode=configured?"login":"setup";$("auth-eyebrow").textContent=configured?"IDENTITY VERIFICATION":"FIRST-TIME INITIALIZATION";$("auth-title").innerHTML=configured?"Operator <span>Access</span>":"Initialize <span>ULTRON</span>";$("auth-description").textContent=configured?"Sign in to access your private command center.":"Create the first administrator. Your one-time setup key comes from the server environment."; $("setup-key-label").hidden=configured;$("auth-password").autocomplete=configured?"current-password":"new-password";$("auth-submit").textContent=configured?"SECURE SIGN IN →":"CREATE ADMINISTRATOR →";$("auth-error").textContent="";setAuthScreen(true)}
-async function initializeAuth(){try{const b=await refreshCsrf();const me=await api("/api/auth/me");if(me.authenticated){currentUser=me.user;setAuthScreen(false);await refreshCsrf();$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadAgentRunHistory();loadAgentLearningMemory();loadAgentAnalytics();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();loadSystemControl();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}else showAuthMode(b.configured)}catch(e){showAuthMode(true);$("auth-error").textContent="API CONNECTION ERROR: "+e.message}}
+async function initializeAuth(){try{const b=await refreshCsrf();const me=await api("/api/auth/me");if(me.authenticated){currentUser=me.user;setAuthScreen(false);await refreshCsrf();$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadAgentRunHistory();loadAgentLearningMemory();loadAgentAnalytics();loadCodingAgent();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();loadSystemControl();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}else showAuthMode(b.configured)}catch(e){showAuthMode(true);$("auth-error").textContent="API CONNECTION ERROR: "+e.message}}
 $("auth-form").addEventListener("submit",async event=>{event.preventDefault();const form=new FormData(event.currentTarget);const payload={username:form.get("username"),password:form.get("password")};if(authMode==="setup")payload.setupKey=form.get("setupKey");$("auth-submit").disabled=true;$("auth-error").textContent="VERIFYING CREDENTIALS…";try{await refreshCsrf();await api(authMode==="setup"?"/api/auth/setup":"/api/auth/login",{method:"POST",body:JSON.stringify(payload)});await refreshCsrf();const me=await api("/api/auth/me");currentUser=me.user;setAuthScreen(false);$("connection-label").textContent="OPERATOR VERIFIED";$("logout-btn").hidden=false;toast("SECURE SESSION ESTABLISHED");loadDashboard();loadApprovals();loadTasks();loadFocus();loadJobs();loadAgentLearningMemory();loadMemories();loadDiagnostics();loadAudit();loadAgents();loadExecutiveBrain();loadProactivity();loadNotifications();loadConfiguration();loadSystemControl();await loadPrivacySettings();loadAssistantStatus().then(welcomeOnEntry);loadGoogleIntegrations();loadWhatsAppIntegration();loadBriefing();loadIntelligence();loadSecurityCenter();loadCommandPlan();loadOperations();loadReminders();loadWorkflows()}catch(e){$("auth-error").textContent=e.message}finally{$("auth-submit").disabled=false}});
 $("logout-btn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});currentUser=null;await refreshCsrf();showAuthMode(true);toast("SESSION TERMINATED")}catch(e){toast(e.message)}});
 $("password-change-form").addEventListener("submit",async event=>{event.preventDefault();const form=event.currentTarget,button=$("password-change-submit"),error=$("password-change-error");const payload={currentPassword:form.elements.currentPassword.value,newPassword:form.elements.newPassword.value,confirmPassword:form.elements.confirmPassword.value};error.textContent="";if(payload.newPassword!==payload.confirmPassword){error.textContent="New password confirmation does not match.";return}button.disabled=true;button.textContent="UPDATING CREDENTIALS…";try{const result=await api("/api/auth/password",{method:"POST",body:JSON.stringify(payload)});form.reset();await refreshCsrf();toast(result.message||"PASSWORD UPDATED");loadSecurityCenter();loadAudit()}catch(e){error.textContent=e.message}finally{button.disabled=false;button.textContent="UPDATE PASSWORD & REVOKE SESSIONS"}});
@@ -807,5 +807,53 @@ $("agent-run-btn")?.addEventListener("click",async()=>{
   activeAgentPoll=data.job.id;root.textContent="AGENT JOB QUEUED · "+data.job.id+"\nULTRON worker will run the specialist agents in the background.";
   loadAgentRunHistory();pollAgentRun(data.job.id);
  }catch(error){root.textContent="AGENT JOB QUEUE FAILED · "+error.message}
+ finally{button.disabled=false}
+});
+
+async function loadCodingAgent(){
+ const safety=$("coding-agent-safety"),list=$("coding-proposal-list");
+ if(!safety||!list)return;
+ try{
+  const [capabilities,data]=await Promise.all([api("/api/coding-agent/capabilities"),api("/api/coding-agent/proposals")]);
+  const c=capabilities.capabilities||{};
+  safety.textContent="VERIFIED MODE: "+String(c.mode||"disabled").toUpperCase()+" · SHELL "+(c.canRunShellCommands?"ENABLED":"BLOCKED")+" · NETWORK "+(c.canAccessNetwork?"ENABLED":"BLOCKED")+" · WORKSPACE WRITE "+(c.canWriteWorkspaceFiles?"ENABLED":"BLOCKED")+" · DELETE "+(c.canDeleteFiles?"ENABLED":"BLOCKED");
+  safety.dataset.safe=String(!c.canRunShellCommands&&!c.canAccessNetwork&&!c.canWriteWorkspaceFiles&&!c.canDeleteFiles);
+  $("coding-proposal-count").textContent=(data.proposals||[]).length+" RECORDS";
+  list.replaceChildren();
+  if(!data.proposals||!data.proposals.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="No coding proposals yet. Submit a unified diff for review.";list.append(empty);return}
+  for(const proposal of data.proposals){
+   const button=document.createElement("button");button.type="button";button.className="coding-proposal-item";button.dataset.proposalId=proposal.id;
+   const title=document.createElement("strong");title.textContent=proposal.title;
+   const meta=document.createElement("small");meta.textContent=(proposal.fileCount||0)+" FILE(S) · "+String(proposal.status||"proposal_only").toUpperCase()+" · "+new Date(proposal.createdAt).toLocaleString();
+   button.append(title,meta);button.addEventListener("click",()=>loadCodingProposalDetail(proposal.id));list.append(button);
+  }
+ }catch(error){safety.textContent="CODING WORKSPACE UNAVAILABLE · "+error.message;list.textContent="Sign in again or refresh the workspace."}
+}
+async function loadCodingProposalDetail(id){
+ const root=$("coding-proposal-detail");root.textContent="LOADING PROPOSAL…";
+ try{
+  const data=await api("/api/coding-agent/proposals/"+encodeURIComponent(id)),proposal=data.proposal;
+  const title=document.createElement("h3");title.textContent=proposal.title;
+  const summary=document.createElement("p");summary.textContent=proposal.summary;
+  const digest=document.createElement("small");digest.className="workspace-note";digest.textContent="SHA-256 · "+proposal.digest;
+  const status=document.createElement("p");status.textContent="STATUS · "+String(proposal.status).toUpperCase()+" · EXECUTION DISABLED";
+  root.replaceChildren(title,summary,status,digest);
+  for(const file of proposal.files||[]){
+   const heading=document.createElement("h4");heading.textContent=file.operation.toUpperCase()+" · "+file.path;
+   const patch=document.createElement("pre");patch.className="coding-patch";patch.textContent=file.patch;
+   root.append(heading,patch);
+  }
+ }catch(error){root.textContent="PROPOSAL DETAIL UNAVAILABLE · "+error.message}
+}
+$("coding-agent-refresh")?.addEventListener("click",loadCodingAgent);
+$("coding-proposal-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();
+ const form=event.currentTarget,button=$("coding-proposal-submit"),errorRoot=$("coding-proposal-error");
+ const fields=new FormData(form);button.disabled=true;errorRoot.textContent="";
+ try{
+  const data=await api("/api/coding-agent/proposals",{method:"POST",body:JSON.stringify({title:fields.get("title"),summary:fields.get("summary"),files:[{path:fields.get("path"),operation:fields.get("operation"),patch:fields.get("patch")}]})});
+  errorRoot.textContent=data.replayed?"DUPLICATE REQUEST · EXISTING PROPOSAL REUSED":"PROPOSAL SAVED · NO FILES CHANGED";
+  form.reset();await loadCodingAgent();if(data.proposal&&data.proposal.id)await loadCodingProposalDetail(data.proposal.id);
+ }catch(error){errorRoot.textContent=error.message}
  finally{button.disabled=false}
 });
