@@ -26,3 +26,10 @@ test("proposal collection is bounded and append is immutable",()=>{
  const result=repository.appendBounded(input,{id:"new"});
  assert.equal(result.length,200);assert.equal(result[0].id,"new");assert.equal(input.length,200);assert.equal(input[0].id,"0");
 });
+
+test("duplicate proposals are detected only within the same owner session",()=>{
+ const a=repository.createProposal(validInput,{operatorId:"operator",sessionId:"session-a",policy}).value;
+ assert.equal(repository.findDuplicateForOwner([a],a.digest,{operatorId:"operator",sessionId:"session-a"}).id,a.id);
+ assert.equal(repository.findDuplicateForOwner([a],a.digest,{operatorId:"operator",sessionId:"session-b"}),null);
+ assert.equal(repository.findDuplicateForOwner([a],a.digest,{operatorId:"other",sessionId:"session-a"}),null);
+});
