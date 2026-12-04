@@ -6,6 +6,7 @@ const policy = require("../lib/request-body-policy");
 
 test("keeps the default JSON request limit small", () => {
   assert.equal(policy.DEFAULT_JSON_LIMIT, "32kb");
+  assert.equal(policy.CODING_PROPOSAL_JSON_LIMIT, "160kb");
 });
 
 test("allows the larger JSON limit only for coding proposal creation", () => {
