@@ -6,13 +6,13 @@ This runbook is the required operational gate before ULTRON production schema ch
 
 ## Production database currently tracked
 
-- Render resource: `ultron-db-5ivx`
-- Resource ID: `dpg-dc56h40u01pc738sl0pg-a`
+- Render resource: `<production-postgres-resource>`
+- Resource ID: `<render-resource-id>`
 - Engine: PostgreSQL 18, Singapore
 - Current plan/status at last account inspection: Free / available
 - Render-reported expiry: **2026-12-28 05:37:21 UTC**
 
-Treat the expiry as a hard planning deadline. Re-check the Render dashboard because plan and expiry metadata can change. A portable ULTRON application-data export is **not** a physical PostgreSQL backup and is not a one-click restore.
+Treat the expiry as a hard planning deadline. Re-check the Render dashboard because plan and expiry metadata can change. A portable ULTRON application-data export is **not** a physical PostgreSQL backup and is not a one-click restore. The `pg_dump` procedure below creates a **logical backup**, not a physical base backup or point-in-time-recovery archive.
 
 ## Safety rules
 
@@ -49,7 +49,7 @@ pg_dump --version
 pg_restore --version
 ```
 
-## 2. Create a consistent physical logical backup
+## 2. Create a consistent logical backup
 
 Use a timestamped filename. The custom format supports selective inspection and restore:
 
@@ -76,10 +76,10 @@ export RESTORE_DATABASE_URL
 Confirm the target identity and that it is the disposable database before proceeding. Then restore:
 
 ```bash
-pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname="$RESTORE_DATABASE_URL" "$BACKUP_FILE"
+pg_restore --exit-on-error --no-owner --no-acl --dbname="$RESTORE_DATABASE_URL" "$BACKUP_FILE"
 ```
 
-If the target is not empty, stop. Do not add `--clean` or point this command at production to work around restore errors.
+This custom-format restore command intentionally does not use `--single-transaction`; that option is not supported for this custom-format restore mode. If the target is not empty, stop. Do not add `--clean` or point this command at production to work around restore errors.
 
 ## 4. Verify the restored data and application
 
@@ -108,7 +108,7 @@ Capture the restore date, backup checksum, source and target database identifier
 |---|---|
 | Database resource metadata checked | Yes |
 | Portable application export exists | Yes; explicitly marked non-restorable |
-| Physical `pg_dump` created | **No — operator action required** |
+| Logical `pg_dump` created | **No — operator action required** |
 | Backup checksum verified | **No** |
 | Isolated restore completed | **No** |
 | Application-level restore checks passed | **No** |
