@@ -35,6 +35,10 @@ The Gmail Send Privacy Control must be enabled and the separate Google OAuth con
 
 The recipient must have an active, operator-recorded opt-in in the current authenticated session. ULTRON does not bypass WhatsApp consent requirements.
 
+## Chat command behavior
+
+The chat endpoint detects an explicit English or Bengali send instruction (for example, “send this email” or “এই মেসেজটা পাঠাও”). It sends only when the conversation contains one unambiguous channel, exactly one user-provided recipient, and an exact labeled message body. Gmail additionally requires a subject. A prior assistant draft can be used only when its body is clearly labeled `Message:` or `Body:`; recipient identity must still come from user-provided conversation text. If any field is missing or ambiguous, ULTRON asks for that detail and sends nothing.
+
 ## Execution guarantees
 
 - Recipient and message fields are validated before execution.
