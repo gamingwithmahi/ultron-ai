@@ -7,7 +7,7 @@ function harness(overrides = {}) {
   const calls = [];
   const repository = {
     createApproval: async (_pool, item, idempotency) => { calls.push({ type: "create", item, idempotency }); return { ok: true, value: item }; },
-    reviewApproval: async (_pool, input) => { calls.push({ type: "review", input }); return { ok: true }; }
+    authorizeDirectCommand: async (_pool, input) => { calls.push({ type: "authorize", input }); return { ok: true }; }
   };
   const executor = async input => { calls.push({ type: "execute", input }); return { ok: true, status: 200, outcome: "succeeded", providerMessageId: "provider-id" }; };
   return {
@@ -30,8 +30,7 @@ test("direct Gmail command authorizes and sends without a separate Approval Cent
   assert.equal(h.calls[0].type, "create");
   assert.equal(h.calls[0].item.approvalRequired, false);
   assert.equal(h.calls[0].item.authorizationMode, "explicit_operator_command");
-  assert.equal(h.calls[1].type, "review");
-  assert.equal(h.calls[1].input.decision, "approved");
+  assert.equal(h.calls[1].type, "authorize");
   assert.equal(h.calls[2].type, "execute");
 });
 
@@ -48,7 +47,7 @@ test("direct message command requires explicit send-now intent and an idempotenc
 test("duplicate direct-send idempotency key is rejected without a second provider call", async () => {
   const h = harness({ repository: {
     createApproval: async () => ({ ok: true, replayed: true, value: { id: "existing" } }),
-    reviewApproval: async () => { throw new Error("must not review replay"); }
+    authorizeDirectCommand: async () => { throw new Error("must not authorize replay"); }
   } });
   const result = await direct.sendDirectOperatorMessage({
     pool: h.pool, repository: h.repository, executor: h.executor,
