@@ -18,6 +18,7 @@ function fakePool({ failOn = "" } = {}) {
           proactivity: { enabled: false },
           systemControl: { enabled: false },
           notifications: [{ id: "n1" }],
+          codingProposals: [{ id: "proposal-1", digest: "safe-digest" }],
           tasks: [{ id: "duplicate-state-task" }]
         } }] };
       }
@@ -46,6 +47,7 @@ test("PostgreSQL export uses one read-only repeatable-read snapshot and includes
   }
   assert.equal(result.applicationSettings.privacySettings.dataExportEnabled, true);
   assert.deepEqual(result.applicationSettings.notifications, [{ id: "n1" }]);
+  assert.deepEqual(result.applicationSettings.codingProposals, [{ id: "proposal-1", digest: "safe-digest" }]);
   assert.equal(Object.hasOwn(result.applicationSettings, "admin"), false);
   assert.equal(JSON.stringify(result).includes("must-not-export"), false);
 });
@@ -73,6 +75,7 @@ test("local JSON export keeps the legacy data shape and excludes administrator c
   const result = dataExport.createLocalExport({
     admin: { passwordHash: "must-not-export" },
     approvals: [{ id: "a1" }],
+    codingProposals: [{ id: "proposal-1" }],
     audit: [{ id: "e1" }],
     privacySettings: { dataExportEnabled: true }
   }, new Date("2026-12-04T00:00:00.000Z"));
@@ -80,6 +83,7 @@ test("local JSON export keeps the legacy data shape and excludes administrator c
   assert.equal(result.source, "local_json");
   assert.equal(result.restorable, false);
   assert.deepEqual(result.data.approvals, [{ id: "a1" }]);
+  assert.deepEqual(result.data.codingProposals, [{ id: "proposal-1" }]);
   assert.equal(Object.hasOwn(result.data, "admin"), false);
   assert.equal(JSON.stringify(result).includes("must-not-export"), false);
 });
