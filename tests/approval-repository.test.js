@@ -341,12 +341,11 @@ test("concurrent one-time claims serialize and only one caller can consume an ap
  async function acquire(){
   if(!lockHeld){lockHeld=true;return;}
   await new Promise(resolve=>lockWaiters.push(resolve));
-  lockHeld=true;
  }
  function release(){
-  lockHeld=false;
   const next=lockWaiters.shift();
   if(next)next();
+  else lockHeld=false;
  }
  const pool={connect:async()=>{
   let hasLock=false;
@@ -359,9 +358,8 @@ test("concurrent one-time claims serialize and only one caller can consume an ap
      return{rowCount:1,rows:[{payload:structuredClone(row),revision}]};
     }
     if(sql.includes("INSERT INTO ultron_external_action_claims")){
-     claimsInserted++;
      if(claimConsumed)return{rowCount:0,rows:[]};
-     claimConsumed=true;return{rowCount:1,rows:[{approval_id:item.id}]};
+     claimConsumed=true;claimsInserted++;return{rowCount:1,rows:[{approval_id:item.id}]};
     }
     if(sql.includes("UPDATE ultron_approvals SET payload=")){
      row=JSON.parse(params[1]);revision++;
