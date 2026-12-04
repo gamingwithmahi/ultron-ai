@@ -18,7 +18,7 @@ test("rejects mismatched diff paths and binary patches",()=>{
  const binary=proposal({path:"lib/example.js",operation:"create",patch:"--- /dev/null\n+++ b/lib/example.js\nGIT binary patch\n"}); assert.equal(binary.ok,false);
 });
 test("rejects credential-like material and duplicate paths",()=>{
- const secret=proposal({path:"lib/example.js",operation:"create",patch:"--- /dev/null\n+++ b/lib/example.js\n+const token = \\"Bearer abcdefghijklmnopqrstuvwxyz123456\\";\n"}); assert.equal(secret.ok,false);
+ const secret=proposal({path:"lib/example.js",operation:"create",patch:'--- /dev/null\n+++ b/lib/example.js\n+const token = "Bearer abcdefghijklmnopqrstuvwxyz123456";\n'}); assert.equal(secret.ok,false);
  const duplicate=validateCodingProposal({title:"Duplicate path test",summary:"This proposal intentionally repeats a file path to test validation.",files:[{path:"lib/example.js",operation:"create",patch:"--- /dev/null\n+++ b/lib/example.js\n+x\n"},{path:"lib/example.js",operation:"modify",patch:"--- a/lib/example.js\n+++ b/lib/example.js\n-x\n+y\n"}]}); assert.equal(duplicate.ok,false);
 });
 test("advertises no shell, network, direct writes, or delete capability",()=>{
