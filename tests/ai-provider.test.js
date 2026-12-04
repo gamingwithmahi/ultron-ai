@@ -51,8 +51,6 @@ test("Gemini is the default provider when its key is configured", async () => {
       assert.equal(result.provider, "gemini");
       assert.equal(request.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent");
       assert.equal(request.options.headers["x-goog-api-key"], "test-gemini-key");
-      assert.equal(calls.length, 2);
-      assert.equal(calls[0].url, "https://ultron-gemini-relay-oregon.onrender.com/healthz");
       assert.equal(request.options.headers.Authorization, undefined);
       assert.equal(request.body.contents[1].role, "model");
       assert.equal(request.body.contents[2].role, "user");
@@ -93,6 +91,8 @@ test("Gemini uses only the pinned HTTPS ULTRON Oregon relay when configured", as
       assert.equal(request.url, "https://ultron-gemini-relay-oregon.onrender.com/v1beta/models/gemini-test:generateContent");
       assert.equal(request.options.headers.Authorization, "Bearer " + relayToken);
       assert.equal(request.options.headers["x-goog-api-key"], "test-gemini-key");
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0].url, "https://ultron-gemini-relay-oregon.onrender.com/healthz");
     } finally {
       global.fetch = previousFetch;
     }
