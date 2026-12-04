@@ -281,7 +281,7 @@ app.get("/api/integrations/google/gmail-send/verify",auth,googleOAuthLimiter,asy
   const verified=response.ok&&granted.includes(googleOAuth.SCOPES.gmail_send[0])&&(!info.email||info.email===connection.rows[0].email);
   if(!verified)return r.status(403).json({ok:false,verified:false,code:"GMAIL_SEND_CREDENTIAL_REJECTED"});
   if(token.encrypted!==connection.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service='gmail_send'",[token.encrypted]);
-  return r.json({ok:true,verified:true,service:"gmail_send",email:connection.rows[0].email,scope:"gmail.send",sendExecutionEnabled:false,approvalRequired:true});
+  return r.json({ok:true,verified:true,service:"gmail_send",email:connection.rows[0].email,scope:"gmail.send",sendExecutionEnabled:true,approvalRequired:false,authorizationMode:"explicit_operator_command"});
  }catch(error){
   console.error("Gmail Send credential verification failed:",{errorName:String(error&&error.name||"Error").slice(0,60),errorCode:String(error&&error.code||"").slice(0,40)});
   return r.status(503).json({ok:false,verified:false,code:"GMAIL_SEND_VERIFICATION_FAILED"});
