@@ -242,6 +242,34 @@ test("external action digest is stable when PostgreSQL jsonb reorders payload ke
  reordered.actionPayload={body:"Exact body",to:"person@example.com",subject:"Approved"};
  assert.equal(repository.externalActionDigest(reordered),repository.externalActionDigest(item));
 });
+
+test("explicit direct-send command receives atomic one-time authorization without a review decision",async()=>{
+ const now=new Date("2026-12-04T03:00:00.000Z");
+ const item=policy.createApprovalRecord({title:"Direct Gmail send",details:"Explicit operator command to send this exact message.",actionType:"send_message",risk:"medium",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Hello",body:"Exact message"}},now,"operator","session-alpha").value;
+ const {pool,calls}=poolWith(async(sql)=> {
+  if(sql.includes("SELECT payload,revision"))return{rowCount:1,rows:[{payload:structuredClone(item),revision:2}]};
+  if(sql.includes("UPDATE ultron_approvals"))return{rowCount:1,rows:[{revision:3}]};
+  return{rowCount:1,rows:[]};
+ });
+ const result=await repository.authorizeDirectCommand(pool,{id:item.id,operatorId:"operator",sessionId:"session-alpha",now});
+ assert.equal(result.ok,true);
+ assert.equal(result.value.status,"approved");
+ assert.equal(result.value.approvalRequired,false);
+ assert.equal(result.value.authorizationMode,"explicit_operator_command");
+ assert.equal(result.value.executionEnabled,false);
+ assert.equal(result.value.executionStatus,"not_executed");
+ assert.ok(calls.some(x=>x.sql.includes("communication.direct_command_authorized")||x.sql.includes("INSERT INTO ultron_audit_events")));
+});
+
+test("direct command authorization rejects a different authenticated session",async()=>{
+ const item=policy.createApprovalRecord({title:"Direct Gmail send",details:"Explicit operator command to send this exact message.",actionType:"send_message",risk:"medium",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Hello",body:"Exact message"}},new Date(),"operator","session-alpha").value;
+ const {pool,calls}=poolWith(async(sql)=>sql.includes("SELECT payload,revision")?{rowCount:1,rows:[{payload:structuredClone(item),revision:1}]}:{rowCount:1,rows:[]});
+ const result=await repository.authorizeDirectCommand(pool,{id:item.id,operatorId:"operator",sessionId:"session-beta"});
+ assert.equal(result.ok,false);
+ assert.equal(result.status,403);
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE ultron_approvals")),false);
+});
+
 test("one-time external action claim rejects a changed recipient or message digest",async()=>{
  const now=new Date("2026-12-02T12:00:00.000Z");
  const session="session-alpha";
