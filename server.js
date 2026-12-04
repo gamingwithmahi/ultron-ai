@@ -948,6 +948,8 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  if(!Array.isArray(messages)||messages.length<1||messages.length>12)return r.status(400).json({error:"Send between 1 and 12 recent messages"});
  const valid=messages.every(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string"&&m.content.trim().length>0&&m.content.length<=4000);
  if(!valid||messages[messages.length-1].role!=="user")return r.status(400).json({error:"Invalid message history"});
+ const sourcePermission=privacyPolicy.validateContextSources({settings:store.privacySettings,voiceInput:q.body.voiceInput===true,screenContextRelay:q.body.screenContextRelay===true});
+ if(!sourcePermission.ok)return r.status(403).json({error:sourcePermission.error,code:sourcePermission.code});
  try{
   const inputs=privacyPolicy.buildAssistantInputs({settings:store.privacySettings,messages,memories:store.memories,tasks:store.tasks,approvals:store.approvals});
   const context=assistantContext.buildAssistantContext(inputs);
