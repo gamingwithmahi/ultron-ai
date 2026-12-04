@@ -20,7 +20,7 @@ test("approval create takes a transaction-scoped queue lock before enforcing the
  assert.equal(result.ok,true);
  assert.equal(result.auditEvent.approvalId,item.id);
  assert.equal(result.auditEvent.actorId,"operator");
- assert.equal(result.auditEvent.actorSessionHash,require("node:crypto").createHash("sha256").update("session").digest("hex"));
+ assert.equal(result.auditEvent.actorSessionHash,item.ownerSessionId);
  assert.equal(result.auditEvent.actionType,item.actionType);
  assert.equal(result.auditEvent.risk,item.risk);
  assert.equal(result.auditEvent.requestDigest,item.requestDigest);
