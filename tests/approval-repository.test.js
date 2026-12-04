@@ -107,6 +107,32 @@ test("approval creation deduplicates identical pending requests without an idemp
  assert.equal(calls.some(x=>x.sql.includes("approval.created")),false);
 });
 
+test("semantic duplicate stores the idempotency key and exact replay response",async()=>{
+ const now=new Date();
+ const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},now,"operator","session").value;
+ const duplicate=structuredClone(item);duplicate.id="existing-pending-approval";
+ const statements=[];
+ const client={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes("SELECT request_hash,response,expires_at"))return{rowCount:0,rows:[]};
+  if(sql.includes("SELECT payload FROM ultron_approvals WHERE owner_id="))return{rowCount:1,rows:[{payload:duplicate}]};
+  return{rowCount:1,rows:[]};
+ },release(){}};
+ const key={key:"semantic-duplicate-key-01",scope:"approval-create:owner-session",requestHash:item.requestDigest};
+ const result=await repository.createApproval({connect:async()=>client},item,key);
+ assert.equal(result.ok,true);
+ assert.equal(result.replayed,true);
+ assert.equal(result.duplicate,true);
+ assert.equal(result.value.id,duplicate.id);
+ const saved=statements.find(x=>x.sql.includes("INSERT INTO ultron_idempotency_keys"));
+ assert.ok(saved,"semantic duplicate must persist its idempotency key");
+ assert.equal(saved.params[0],key.scope);
+ assert.equal(saved.params[1],key.key);
+ assert.equal(saved.params[2],key.requestHash);
+ assert.deepEqual(JSON.parse(saved.params[3]),duplicate);
+ assert.equal(statements.some(x=>x.sql.includes("INSERT INTO ultron_approvals")),false);
+});
+
 test("approval idempotency rejects reuse of a key with a different request digest",async()=>{
  const item=policy.createApprovalRecord({title:"Send approved draft",details:"Review the exact draft before any send action.",actionType:"send_message",risk:"high"},new Date(),"operator","session").value;
  const client={query:async sql=>sql.includes("SELECT request_hash,response,expires_at")?{rowCount:1,rows:[{request_hash:"f".repeat(64),response:item,expires_at:new Date(Date.now()+3600000)}]}:{rowCount:1,rows:[]},release(){}};
