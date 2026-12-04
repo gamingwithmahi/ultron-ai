@@ -38,7 +38,7 @@ Load the Render **external** database connection string into `DATABASE_URL` usin
 
 ```bash
 read -rsp "Production database URL: " DATABASE_URL
-printf '\\n'
+printf '\n'
 export DATABASE_URL
 ```
 
@@ -69,17 +69,17 @@ Create a **separate, disposable** PostgreSQL database first. It must not share t
 
 ```bash
 read -rsp "Disposable restore database URL: " RESTORE_DATABASE_URL
-printf '\\n'
+printf '\n'
 export RESTORE_DATABASE_URL
 ```
 
-Confirm the target identity and that it is the disposable database before proceeding. Then restore:
+Confirm the target identity and that it is the disposable database. Then restore the custom-format archive:
 
 ```bash
-pg_restore --exit-on-error --no-owner --no-acl --dbname="$RESTORE_DATABASE_URL" "$BACKUP_FILE"
+pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname="$RESTORE_DATABASE_URL" "$BACKUP_FILE"
 ```
 
-This custom-format restore command intentionally does not use `--single-transaction`; that option is not supported for this custom-format restore mode. If the target is not empty, stop. Do not add `--clean` or point this command at production to work around restore errors.
+For PostgreSQL 18, `--single-transaction` is supported with custom-format archives; it makes the restore all-or-nothing and implies exit-on-error. Do not combine it with `--create` or parallel `--jobs`. See the [official PostgreSQL 18 pg_restore documentation](https://www.postgresql.org/docs/18/app-pgrestore.html). If the target is not empty, stop. Do not add `--clean` or point this command at production to work around restore errors.
 
 ## 4. Verify the restored data and application
 
