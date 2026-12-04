@@ -24,13 +24,13 @@ The application derives a 256-bit AES key from this secret using SHA-256. Render
 - Enable **Gmail Send connection permission** separately in ULTRON Privacy Controls.
 - In the Google Integrations panel, connect the separate **Gmail · SEND** connector. Its OAuth flow requests `gmail.send` only; it does not grant Gmail read or modify access.
 - Use **VERIFY SEND SCOPE** to check the stored credential with Google's token-info endpoint. This does not send a message and does not unlock sending by itself.
-- To send, create a `gmail.send` approval request, review and approve it, then use the separate Send confirmation control in Approval Center.
+- To send from ULTRON, the authenticated operator must issue an explicit `send_now` command with the exact recipient, subject, and body. The direct command endpoint authorizes that one exact message without a separate Approval Center review. Drafting or discussing a message does not send it.
 
 ## Security model
 - Separate consent flows request Gmail metadata-only (`gmail.metadata`) or Calendar read-only (`calendar.readonly`) scope. Gmail message bodies and snippets are not fetched or exposed.
 - OAuth state is random, one-time, short-lived, and checked against an HttpOnly SameSite=Lax cookie and PostgreSQL record.
 - Access and refresh tokens are encrypted with AES-256-GCM before storage.
 - Disconnect supports Gmail metadata, Gmail Send and Calendar; it attempts provider revocation and deletes the encrypted token record. Existing Gmail connections using the older, broader `gmail.readonly` permission must be disconnected and their ULTRON access revoked from Google Account security settings before reconnecting.
-- Gmail has a bounded plain-text MIME sender helper with recipient and header validation. It is wired only through the authenticated Approval Center execution endpoint. A request must be approved, then the operator must press the separate Send button and confirm the exact recipient and content. The executor atomically claims the approval, binds the exact payload digest, records provider outcome and refuses automatic retries after uncertain provider results. The dedicated Gmail Send privacy permission must also be enabled.
+- Gmail has a bounded plain-text MIME sender helper with recipient and header validation. Sending is available only through the authenticated, CSRF-protected direct-command endpoint after an explicit `send_now` operator command, exact recipient/content validation, a required idempotency key, and a one-time atomic action claim. No separate Approval Center decision is required for that explicit command. Drafting or discussing a message never sends it. Provider outcomes are recorded; uncertain results are never automatically retried. The dedicated Gmail Send privacy permission must also be enabled.
 - Calendar remains read-only; Gmail modification/deletion is not enabled.
 - OAuth requires PostgreSQL. Without it, the integration stays disabled.
