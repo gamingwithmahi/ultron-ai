@@ -42,6 +42,8 @@ const {createShutdownHandler}=require("./lib/lifecycle");
 const telemetry=require("./lib/telemetry");
 const auditLog=require("./lib/audit-log");
 const dataExport=require("./lib/data-export");
+const codingAgentPolicy=require("./lib/coding-agent-policy");
+const codingProposalRepository=require("./lib/coding-proposal-repository");
 const readiness=require("./lib/readiness");
 const privacyPolicy=require("./lib/privacy-settings");
 const {validateProductionEnvironment}=require("./lib/production-config");
@@ -50,14 +52,14 @@ const devicePairing=require("./lib/device-pairing");
 const whatsappWebhook=require("./lib/whatsapp-webhook");
 const app=express(),PORT=Number(process.env.PORT||8080),HOST=process.env.HOST||(process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1");
 const DATA_DIR=process.env.ULTRON_DATA_DIR?path.resolve(process.env.ULTRON_DATA_DIR):path.join(__dirname,"data"),STORE_FILE=path.join(DATA_DIR,"store.json"),SESSION_TTL=30*24*60*60*1000,SECURE=process.env.NODE_ENV==="production";
-const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings(),systemControl:systemControl.normalizeControlState()},writeQueue=Promise.resolve();
+const sessions=new Map(),processStartedAt=process.hrtime.bigint();let lastSecurityAlertAt=0;let store={version:2,admin:null,approvals:[],audit:[],tasks:[],memories:[],notifications:[],focusSessions:[],reminders:[],workflows:[],codingProposals:[],proactivity:proactiveEngine.normalizeSettings(),privacySettings:privacyPolicy.normalizePrivacySettings(),systemControl:systemControl.normalizeControlState()},writeQueue=Promise.resolve();
 const pgSslMode=String(process.env.PGSSLMODE||"require").toLowerCase();
 if(!["verify-full","require","disable"].includes(pgSslMode))throw new Error("PGSSLMODE must be verify-full, require, or disable");
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:pgSslMode==="disable"?false:{rejectUnauthorized:pgSslMode==="verify-full"},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000}):null;
 app.disable("x-powered-by");app.set("trust proxy",process.env.TRUST_PROXY==="true"?1:false);
 app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'","https://fonts.googleapis.com"],fontSrc:["'self'","https://fonts.gstatic.com","data:"],imgSrc:["'self'","data:","https:","blob:"],connectSrc:["'self'"],objectSrc:["'none'"],frameAncestors:["'none'"],upgradeInsecureRequests:null}}}));
 app.use("/api/webhooks/whatsapp",express.raw({type:"application/json",limit:"1mb"}));
-app.use(express.json({limit:"24kb"}));app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store");next()});app.use("/api",rateLimit({windowMs:15*60*1000,limit:600,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"API rate limit reached. Please wait briefly and retry.",code:"API_RATE_LIMITED"})}));
+app.use(express.json({limit:"160kb"}));app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store");next()});app.use("/api",rateLimit({windowMs:15*60*1000,limit:600,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"API rate limit reached. Please wait briefly and retry.",code:"API_RATE_LIMITED"})}));
 const whatsappWebhookLimiter=rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Webhook rate limit reached",code:"WEBHOOK_RATE_LIMITED"})});
 app.get("/api/webhooks/whatsapp",whatsappWebhookLimiter,(req,res)=>{
  const challenge=whatsappWebhook.verifyChallenge({mode:req.query["hub.mode"],token:req.query["hub.verify_token"],challenge:req.query["hub.challenge"],expectedToken:process.env.WHATSAPP_VERIFY_TOKEN});
@@ -88,8 +90,9 @@ const chatLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:"draft
 const agentRunLimiter=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Agent run limit reached. Try again later.",code:"AGENT_RUN_RATE_LIMITED"})});
 const passwordChangeLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Too many password change attempts. Try again later.",code:"PASSWORD_CHANGE_RATE_LIMITED"})});
 const devicePairingLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Device pairing rate limit reached. Try again later.",code:"DEVICE_PAIRING_RATE_LIMITED"})});
+const codingProposalLimiter=rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false,handler:(_req,res)=>res.status(429).json({error:"Coding proposal rate limit reached. Try again later.",code:"CODING_PROPOSAL_RATE_LIMITED"})});
 async function persist({revokeSessions=false}={}){const snapshot=JSON.stringify(store),data=JSON.parse(snapshot);writeQueue=writeQueue.catch(()=>{}).then(async()=>{if(pool){const client=await pool.connect();try{await client.query("BEGIN");await client.query("INSERT INTO ultron_state (id,payload,updated_at) VALUES (1,$1::jsonb,NOW()) ON CONFLICT (id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[snapshot]);await syncProjection(client,data);if(revokeSessions)await client.query("DELETE FROM ultron_sessions");await client.query("COMMIT")}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}return}await fs.promises.mkdir(DATA_DIR,{recursive:true});const tmp=STORE_FILE+".tmp";await fs.promises.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.promises.rename(tmp,STORE_FILE)});return writeQueue}
-async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
+async function load(){if(pool){await runMigrations(pool);const result=await pool.query("SELECT payload FROM ultron_state WHERE id=1");if(result.rowCount){store={...store,...result.rows[0].payload};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.codingProposals=Array.isArray(store.codingProposals)?store.codingProposals:[];store.approvals=(await pool.query("SELECT payload FROM ultron_approvals ORDER BY created_at DESC LIMIT 200")).rows.map(row=>row.payload);await persist()}else await persist()}else{await fs.promises.mkdir(DATA_DIR,{recursive:true});try{const x=JSON.parse(await fs.promises.readFile(STORE_FILE,"utf8"));store={...store,...x};store.privacySettings=privacyPolicy.normalizePrivacySettings(store.privacySettings);store.proactivity=proactiveEngine.normalizeSettings(store.proactivity);if(!Array.isArray(store.approvals)||!Array.isArray(store.audit))throw Error("Invalid data store");store.tasks=Array.isArray(store.tasks)?store.tasks:[];store.memories=Array.isArray(store.memories)?store.memories:[];store.notifications=Array.isArray(store.notifications)?store.notifications:[];store.focusSessions=Array.isArray(store.focusSessions)?store.focusSessions:[];store.reminders=Array.isArray(store.reminders)?store.reminders:[];store.workflows=Array.isArray(store.workflows)?store.workflows:[];store.codingProposals=Array.isArray(store.codingProposals)?store.codingProposals:[]}catch(e){if(e.code!=="ENOENT")throw e;await persist()}}}
 function audit(event,detail){const head=store.audit[0];const previousHash=head&&head.version===1&&head.hash?head.hash:null;store.audit.unshift(auditLog.createAuditEvent({id:crypto.randomUUID(),event,detail,at:new Date().toISOString()},previousHash));store.audit=store.audit.slice(0,300)}
 function notify(type,title,message){const item={id:crypto.randomUUID(),type:String(type).slice(0,32),title:String(title).slice(0,100),message:String(message||"").slice(0,240),createdAt:new Date().toISOString(),readAt:null};store.notifications.unshift(item);store.notifications=store.notifications.slice(0,150);return item}
 function securityAlert(title,message,minimumIntervalMs=60000){const now=Date.now();if(now-lastSecurityAlertAt<minimumIntervalMs)return null;lastSecurityAlertAt=now;return notify("security",title,message)}
@@ -466,6 +469,37 @@ app.post("/api/agents/run",auth,checkCsrf,agentRunLimiter,async(q,r)=>{
   console.warn(JSON.stringify({event:"ultron_agent_queue_failure",category:"database_queue_error"}));
   r.status(503).json({error:"The Agent task could not be queued. Please retry with a new request key.",code:"AGENT_QUEUE_UNAVAILABLE"});
  }
+});
+
+app.get("/api/coding-agent/capabilities",auth,async(_q,r)=>{
+ r.set("Cache-Control","no-store");
+ r.json({capabilities:codingAgentPolicy.getCodingAgentCapabilities(),workspace:{mode:"proposal_only",executionEnabled:false,approvalRequired:true}});
+});
+app.get("/api/coding-agent/proposals",auth,async(q,r)=>{
+ const operatorId=store.admin&&store.admin.username||"operator";
+ const proposals=codingProposalRepository.listForOwner(store.codingProposals,{operatorId,sessionId:q.sessionId,limit:50});
+ r.set("Cache-Control","no-store");r.json({proposals,total:proposals.length,executionEnabled:false});
+});
+app.get("/api/coding-agent/proposals/:id",auth,async(q,r)=>{
+ const operatorId=store.admin&&store.admin.username||"operator";
+ const proposal=codingProposalRepository.getForOwner(store.codingProposals,q.params.id,{operatorId,sessionId:q.sessionId});
+ if(!proposal)return r.status(404).json({error:"Coding proposal not found"});
+ r.set("Cache-Control","no-store");r.json({proposal,executionEnabled:false});
+});
+app.post("/api/coding-agent/proposals",auth,checkCsrf,codingProposalLimiter,async(q,r)=>{
+ const operatorId=store.admin&&store.admin.username||"operator";
+ const existing=codingProposalRepository.listForOwner(store.codingProposals,{operatorId,sessionId:q.sessionId,limit:50});
+ if(existing.length>=codingProposalRepository.MAX_PROPOSALS_PER_SESSION)return r.status(429).json({error:"Proposal limit reached. Review existing proposals before creating more.",code:"CODING_PROPOSAL_QUEUE_LIMIT"});
+ const created=codingProposalRepository.createProposal(q.body||{},{operatorId,sessionId:q.sessionId,policy:codingAgentPolicy});
+ if(!created.ok)return r.status(400).json({error:created.error,code:"INVALID_CODING_PROPOSAL"});
+ const proposal=created.value;
+ const duplicate=codingProposalRepository.findDuplicateForOwner(store.codingProposals,proposal.digest,{operatorId,sessionId:q.sessionId});
+ if(duplicate){r.set("Cache-Control","no-store");return r.status(200).json({proposal:{...duplicate,files:undefined,fileCount:duplicate.files.length},replayed:true,executionEnabled:false,workspaceWritesEnabled:false})}
+ const previousAudit=store.audit.slice();
+ store.codingProposals=codingProposalRepository.appendBounded(store.codingProposals,proposal);
+ audit("coding.proposal_created","A proposal-only coding change was submitted: "+proposal.id);
+ try{await persist()}catch(error){store.codingProposals=store.codingProposals.filter(item=>item.id!==proposal.id);store.audit=previousAudit;throw error}
+ r.set("Cache-Control","no-store");r.status(201).json({proposal,executionEnabled:false,workspaceWritesEnabled:false});
 });
 
 app.get("/api/agents",auth,async(_q,r)=>{

@@ -27,7 +27,7 @@
       <div class="side-label">COMMAND</div>
       <nav class="nav" id="primary-navigation" aria-label="Primary">
         <a class="nav-link active" href="#overview"><span>⌘</span> Overview</a>
-        <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#computer-vision"><span>▧</span> Computer Vision</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
+        <a class="nav-link" href="#assistant-chat"><span>◈</span> ULTRON Chat</a><a class="nav-link" href="#computer-vision"><span>▧</span> Computer Vision</a><a class="nav-link" href="#agents"><span>◈</span> AI Agents <i>12</i></a><a class="nav-link" href="#agent-registry"><span>▦</span> Agent Registry</a><a class="nav-link" href="#coding-agent"><span>⌘</span> Coding Workspace <i>SAFE</i></a><a class="nav-link" href="#intelligence-workspace"><span>✧</span> Intelligence Engine</a><a class="nav-link" href="#notifications"><span>♧</span> Notifications <i id="notification-badge">0</i></a>
         <a class="nav-link" href="#activity"><span>⌁</span> Activity Log</a>
         <a class="nav-link approval-nav-link" href="#approvals" data-open-approvals><span>✓</span> Approval Center <i id="approval-nav-count">0</i></a>
         <a class="nav-link" href="#audit-log"><span>▤</span> Audit Trail</a>
@@ -374,6 +374,29 @@
 <div class="vision-result" id="vision-result" role="status" aria-live="polite">Visual analysis has not been run.</div>
 <small class="workspace-note">Images are sent to Gemini and are not saved by ULTRON. Provider-side handling follows Google's terms/settings. No face recognition, identity matching, continuous monitoring, or automatic actions. Hazard analysis is advisory only.</small>
 </section>
+      <section class="panel coding-agent-center" id="coding-agent">
+        <div class="panel-head"><div><span class="eyebrow">PROPOSAL-ONLY DEVELOPMENT ENVIRONMENT</span><h2>AI Coding <span>Workspace</span></h2></div><button class="secondary-button compact-button" id="coding-agent-refresh" type="button">↻ REFRESH</button></div>
+        <div class="coding-safety-banner" id="coding-agent-safety" role="status">Loading verified coding capabilities…</div>
+        <div class="coding-workspace-grid">
+          <form id="coding-proposal-form" class="workspace-form">
+            <h3>SUBMIT REVIEWABLE PATCH</h3>
+            <label>PROPOSAL TITLE<input name="title" minlength="3" maxlength="120" required placeholder="Describe the code change"></label>
+            <label>SUMMARY<textarea name="summary" minlength="10" maxlength="2000" rows="3" required placeholder="Explain the purpose, scope and expected result"></textarea></label>
+            <label>WORKSPACE RELATIVE FILE PATH<input name="path" maxlength="240" required placeholder="lib/example.js"></label>
+            <label>OPERATION<select name="operation"><option value="create">Create new file</option><option value="modify">Modify existing file</option></select></label>
+            <label>UNIFIED DIFF PATCH<textarea name="patch" rows="10" required spellcheck="false" placeholder="--- /dev/null&#10;+++ b/lib/example.js&#10;@@ -0,0 +1 @@&#10;+module.exports = true;"></textarea></label>
+            <button class="primary-button" id="coding-proposal-submit" type="submit">SUBMIT FOR REVIEW →</button>
+            <small class="workspace-note">One file per submission in this first workspace release. No patch is applied to your repository or live service.</small>
+            <div class="auth-error" id="coding-proposal-error" role="alert"></div>
+          </form>
+          <div class="coding-proposal-browser">
+            <div class="coding-list-head"><h3>YOUR PROPOSALS</h3><span id="coding-proposal-count">0 RECORDS</span></div>
+            <div id="coding-proposal-list" class="coding-proposal-list" aria-live="polite"><div class="empty-state">Sign in to load your private coding proposals.</div></div>
+            <div class="coding-proposal-detail" id="coding-proposal-detail"><div class="empty-state">Select a proposal to inspect its patch and immutable digest.</div></div>
+          </div>
+        </div>
+        <small class="workspace-note">Current mode: proposal only. Shell execution, network access, workspace writes, file deletion, merge and deployment are disabled. Approval alone does not activate execution.</small>
+      </section>
       <footer><span>ULTRON PERSONAL AI COMMAND CENTER</span><span>BUILT FOR CONTROL. DESIGNED FOR INTELLIGENCE.</span><span id="footer-version">ULTRON CORE / 2.2.0</span></footer>
     </main>
   </div>

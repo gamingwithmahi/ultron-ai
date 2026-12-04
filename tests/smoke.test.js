@@ -24,10 +24,17 @@ test("private overview requires authentication and backup omits administrator cr
   const source = fs.readFileSync(require.resolve("../server.js"), "utf8");
   assert.ok(source.includes('app.get("/api/overview",auth'));
   assert.ok(source.includes('app.get("/api/export",auth'));
+  const dataExport = require("../lib/data-export");
+  const localExport = dataExport.createLocalExport({
+    admin: { passwordHash: "must-not-export" },
+    approvals: [], audit: [], tasks: [], memories: [], notifications: [],
+    focusSessions: [], reminders: [], workflows: [], privacySettings: {}
+  });
   for (const collection of ["approvals","audit","tasks","memories","notifications","focusSessions","reminders","workflows"]) {
-    assert.ok(source.includes(collection + ":store." + collection), "backup is missing " + collection);
+    assert.ok(Object.hasOwn(localExport.data, collection), "export is missing " + collection);
   }
-  assert.ok(!source.includes("admin:store.admin"), "backup must never include administrator credentials");
+  assert.equal(Object.hasOwn(localExport.data, "admin"), false, "export must never include administrator credentials");
+  assert.equal(localExport.restorable, false, "portable application export must not claim restore capability");
 });
 
 test("diagnostics UI marks verified migrations, audit and safe disabled execution as healthy", () => { const fs=require("node:fs"); const client=fs.readFileSync(require.resolve("../public/app.js"),"utf8"); assert.ok(client.includes('"current","verified","postgres_persistent","active","oauth_ready","disabled"')); assert.ok(client.includes('"behind","unavailable"')); });
@@ -501,4 +508,22 @@ test("PostgreSQL data export is authenticated, privacy-gated, and uses the autho
  assert.ok(server.includes("dataExportEnabled"));
  assert.ok(moduleSource.includes("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"));
  assert.ok(moduleSource.includes('restorable: false'));
+});
+
+test("proposal-only Coding Agent API is authenticated, CSRF protected, rate limited, and has no apply endpoint",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),repository=require("../lib/coding-proposal-repository"),policy=require("../lib/coding-agent-policy");
+ for(const route of ['app.get("/api/coding-agent/capabilities",auth','app.get("/api/coding-agent/proposals",auth','app.get("/api/coding-agent/proposals/:id",auth','app.post("/api/coding-agent/proposals",auth,checkCsrf,codingProposalLimiter'])assert.ok(server.includes(route));
+ assert.ok(server.includes("codingProposals:[]"));assert.ok(server.includes("codingProposalRepository.createProposal"));
+ assert.equal(policy.getCodingAgentCapabilities().canWriteWorkspaceFiles,false);
+ assert.equal(typeof repository.getForOwner,"function");
+ assert.ok(!server.includes('app.post("/api/coding-agent/apply"'));
+});
+
+test("Coding Workspace UI is accessible, responsive, and never exposes an apply action",()=>{
+ const fs=require("node:fs"),html=fs.readFileSync(require.resolve("../public/index.html"),"utf8"),client=fs.readFileSync(require.resolve("../public/app.js"),"utf8"),css=fs.readFileSync(require.resolve("../public/styles.css"),"utf8");
+ for(const id of ["coding-agent","coding-agent-safety","coding-proposal-form","coding-proposal-list","coding-proposal-detail","coding-proposal-submit"])assert.ok(html.includes('id="'+id+'"'));
+ assert.ok(html.includes('href="#coding-agent"'));assert.ok(client.includes('api("/api/coding-agent/capabilities")'));assert.ok(client.includes('api("/api/coding-agent/proposals"'));
+ assert.ok(client.includes("loadCodingProposalDetail"));assert.ok(client.includes("patch.textContent=file.patch"));
+ assert.ok(css.includes(".coding-workspace-grid"));assert.ok(css.includes("@media(max-width:900px)"));
+ assert.ok(!html.includes('id="coding-proposal-apply"'));
 });
