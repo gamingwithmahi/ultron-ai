@@ -495,7 +495,7 @@ app.post("/api/coding-agent/proposals",auth,checkCsrf,codingProposalLimiter,asyn
  const proposal=created.value;
  const duplicate=codingProposalRepository.findDuplicateForOwner(store.codingProposals,proposal.digest,{operatorId,sessionId:q.sessionId});
  if(duplicate){r.set("Cache-Control","no-store");return r.status(200).json({proposal:{...duplicate,files:undefined,fileCount:duplicate.files.length},replayed:true,executionEnabled:false,workspaceWritesEnabled:false})}
- const previousAudit=store.audit;
+ const previousAudit=store.audit.slice();
  store.codingProposals=codingProposalRepository.appendBounded(store.codingProposals,proposal);
  audit("coding.proposal_created","A proposal-only coding change was submitted: "+proposal.id);
  try{await persist()}catch(error){store.codingProposals=store.codingProposals.filter(item=>item.id!==proposal.id);store.audit=previousAudit;throw error}
