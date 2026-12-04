@@ -19,6 +19,7 @@ const approvalPolicy=require("./lib/approval-policy");
 const approvalRepository=require("./lib/approval-repository");
 const externalActionExecutor=require("./lib/external-action-executor");
 const directMessageCommand=require("./lib/direct-message-command");
+const directMessageIntent=require("./lib/direct-message-intent");
 const whatsappCloud=require("./lib/whatsapp-cloud");
 const whatsappOptIns=require("./lib/whatsapp-optin-repository");
 const auditRepository=require("./lib/audit-repository");
@@ -978,6 +979,35 @@ app.post("/api/assistant/chat",auth,checkCsrf,chatLimiter,async(q,r)=>{
  if(!Array.isArray(messages)||messages.length<1||messages.length>12)return r.status(400).json({error:"Send between 1 and 12 recent messages"});
  const valid=messages.every(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string"&&m.content.trim().length>0&&m.content.length<=4000);
  if(!valid||messages[messages.length-1].role!=="user")return r.status(400).json({error:"Invalid message history"});
+ const directIntent=directMessageIntent.resolveDirectSendIntent(messages);
+ if(directIntent.detected){
+  if(!directIntent.ok)return r.json({reply:directIntent.reply,directCommand:true,sendStatus:"needs_details"});
+  const directInput={operatorCommand:"send_now",...directIntent.value};
+  if(directInput.channel==="gmail"&&!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceSendAccessEnabled)return r.json({reply:"Gmail Send permission is disabled in ULTRON Privacy Settings. No message was sent.",directCommand:true,sendStatus:"permission_disabled"});
+  let recipientOptInEvidence=null;
+  if(directInput.channel==="whatsapp"){
+   try{recipientOptInEvidence=await whatsappOptIns.findActiveOptIn(pool,{ownerId:String(store.admin&&store.admin.username||""),sessionId:q.sessionId,recipient:directInput.to});}
+   catch{return r.json({reply:"I could not verify WhatsApp recipient consent. No message was sent.",directCommand:true,sendStatus:"consent_check_failed"});}
+   if(!recipientOptInEvidence)return r.json({reply:"This WhatsApp recipient has no active opt-in record in ULTRON. Record the recipient's consent first. No message was sent.",directCommand:true,sendStatus:"recipient_opt_in_required"});
+  }
+  const commandKey=crypto.createHash("sha256").update("ultron-chat-direct-send-v1:").update(String(q.sessionId||"")).update(":").update(messages[messages.length-1].content).update(":").update(JSON.stringify(directIntent.value)).digest("hex");
+  const sendResult=await directMessageCommand.sendDirectOperatorMessage({
+   pool,input:directInput,idempotencyKey:commandKey,operatorId:String(store.admin&&store.admin.username||""),sessionId:q.sessionId,
+   getGmailAccessToken:()=>googleAccessToken("gmail_send"),whatsappCredentials:whatsappCloud.config(),recipientOptInEvidence
+  });
+  if(sendResult.ok){
+   audit("communication.direct_send_succeeded","Direct "+sendResult.channel+" message sent from an explicit chat command; provider message reference "+String(sendResult.providerMessageId||"").slice(0,80));
+   await persist();
+   return r.json({reply:"Sent successfully. Your "+(sendResult.channel==="gmail"?"Gmail":"WhatsApp")+" message has been accepted by the provider.",directCommand:true,sendStatus:"succeeded",providerMessageId:sendResult.providerMessageId});
+  }
+  if(sendResult.outcome==="uncertain"){
+   audit("communication.direct_send_uncertain","Direct "+String(directInput.channel)+" send result is uncertain; automatic retry is prohibited.");
+   await persist();
+   return r.status(sendResult.status||503).json({reply:"The provider result is uncertain. ULTRON will not retry automatically, to avoid sending a duplicate. Check the sent folder or recipient status.",directCommand:true,sendStatus:"uncertain"});
+  }
+  const reply=sendResult.code==="DUPLICATE_SEND_COMMAND_BLOCKED"?"This exact send command was already submitted. ULTRON did not send it again.":"I could not send the message ("+String(sendResult.code||"SEND_FAILED")+"). No automatic retry will be attempted.";
+  return r.status(sendResult.status||502).json({reply,directCommand:true,sendStatus:"failed",code:sendResult.code});
+ }
  try{
   const inputs=privacyPolicy.buildAssistantInputs({settings:store.privacySettings,messages,memories:store.memories,tasks:store.tasks,approvals:store.approvals});
   const context=assistantContext.buildAssistantContext(inputs);
