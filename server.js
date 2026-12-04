@@ -493,9 +493,12 @@ app.post("/api/coding-agent/proposals",auth,checkCsrf,codingProposalLimiter,asyn
  const created=codingProposalRepository.createProposal(q.body||{},{operatorId,sessionId:q.sessionId,policy:codingAgentPolicy});
  if(!created.ok)return r.status(400).json({error:created.error,code:"INVALID_CODING_PROPOSAL"});
  const proposal=created.value;
+ const duplicate=codingProposalRepository.findDuplicateForOwner(store.codingProposals,proposal.digest,{operatorId,sessionId:q.sessionId});
+ if(duplicate){r.set("Cache-Control","no-store");return r.status(200).json({proposal:{...duplicate,files:undefined,fileCount:duplicate.files.length},replayed:true,executionEnabled:false,workspaceWritesEnabled:false})}
+ const previousAudit=store.audit;
  store.codingProposals=codingProposalRepository.appendBounded(store.codingProposals,proposal);
  audit("coding.proposal_created","A proposal-only coding change was submitted: "+proposal.id);
- try{await persist()}catch(error){store.codingProposals=store.codingProposals.filter(item=>item.id!==proposal.id);throw error}
+ try{await persist()}catch(error){store.codingProposals=store.codingProposals.filter(item=>item.id!==proposal.id);store.audit=previousAudit;throw error}
  r.set("Cache-Control","no-store");r.status(201).json({proposal,executionEnabled:false,workspaceWritesEnabled:false});
 });
 
