@@ -83,7 +83,7 @@ test("PostgreSQL serializes concurrent one-time approval claims", {
         now
       });
       const results = await Promise.all([attempt(), attempt()]);
-      assert.equal(results.filter(result => result.ok).length, 1, "exactly one concurrent caller must claim");
+      assert.equal(results.filter(result => result.ok).length, 1, "exactly one concurrent caller must claim; results=" + JSON.stringify(results));
       assert.equal(results.filter(result => !result.ok && result.status === 409).length, 1, "the other caller must receive a conflict");
 
       const persisted = await setup.query("SELECT payload,revision FROM ultron_approvals WHERE id=$1", [item.id]);
