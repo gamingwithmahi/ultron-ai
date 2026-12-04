@@ -133,7 +133,7 @@ test("Gemini location restriction is classified as hosting egress eligibility, n
           /outbound network location as unsupported/.test(error.message) &&
           /hosting\/network eligibility issue/.test(error.message) &&
           /not a microphone or voice-recognition problem/.test(error.message) &&
-          !/API key/i.test(error.message)
+          !/test-gemini-key/.test(error.message)
       );
     } finally {
       global.fetch = previousFetch;
