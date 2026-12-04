@@ -18,6 +18,12 @@ test("approval create takes a transaction-scoped queue lock before enforcing the
  const item=policy.createApprovalRecord({title:"Review draft",details:"Review exact draft before any external action.",actionType:"send_message",risk:"medium"},new Date(),"operator","session").value;
  const result=await repository.createApproval(pool,item);
  assert.equal(result.ok,true);
+ assert.equal(result.auditEvent.approvalId,item.id);
+ assert.equal(result.auditEvent.actorId,"operator");
+ assert.equal(result.auditEvent.actorSessionHash,item.ownerSessionId);
+ assert.equal(result.auditEvent.actionType,item.actionType);
+ assert.equal(result.auditEvent.risk,item.risk);
+ assert.equal(result.auditEvent.requestDigest,item.requestDigest);
  assert.ok(calls.findIndex(x=>x.sql==="BEGIN")<calls.findIndex(x=>x.sql.includes("pg_advisory_xact_lock")));
  assert.ok(calls.some(x=>x.sql.includes("INSERT INTO ultron_approvals")));
  assert.ok(calls.some(x=>x.sql==="COMMIT"));
@@ -124,6 +130,12 @@ test("approval creation commits its audit record in the same transaction",async(
  const result=await repository.createApproval({connect:async()=>client},item);
  assert.equal(result.ok,true);
  assert.ok(result.auditEvent.hash);
+ assert.equal(result.auditEvent.approvalId,item.id);
+ assert.equal(result.auditEvent.actorId,"operator");
+ assert.equal(result.auditEvent.actorSessionHash,item.ownerSessionId);
+ assert.equal(result.auditEvent.actionType,item.actionType);
+ assert.equal(result.auditEvent.risk,item.risk);
+ assert.equal(result.auditEvent.requestDigest,item.requestDigest);
  assert.ok(statements.findIndex(x=>x.includes("INSERT INTO ultron_approvals"))<statements.findIndex(x=>x.includes("INSERT INTO ultron_audit")));
  assert.equal(statements.at(-1),"COMMIT");
 });
