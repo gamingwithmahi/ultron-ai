@@ -24,10 +24,17 @@ test("private overview requires authentication and backup omits administrator cr
   const source = fs.readFileSync(require.resolve("../server.js"), "utf8");
   assert.ok(source.includes('app.get("/api/overview",auth'));
   assert.ok(source.includes('app.get("/api/export",auth'));
+  const dataExport = require("../lib/data-export");
+  const localExport = dataExport.createLocalExport({
+    admin: { passwordHash: "must-not-export" },
+    approvals: [], audit: [], tasks: [], memories: [], notifications: [],
+    focusSessions: [], reminders: [], workflows: [], privacySettings: {}
+  });
   for (const collection of ["approvals","audit","tasks","memories","notifications","focusSessions","reminders","workflows"]) {
-    assert.ok(source.includes(collection + ":store." + collection), "backup is missing " + collection);
+    assert.ok(Object.hasOwn(localExport.data, collection), "export is missing " + collection);
   }
-  assert.ok(!source.includes("admin:store.admin"), "backup must never include administrator credentials");
+  assert.equal(Object.hasOwn(localExport.data, "admin"), false, "export must never include administrator credentials");
+  assert.equal(localExport.restorable, false, "portable application export must not claim restore capability");
 });
 
 test("diagnostics UI marks verified migrations, audit and safe disabled execution as healthy", () => { const fs=require("node:fs"); const client=fs.readFileSync(require.resolve("../public/app.js"),"utf8"); assert.ok(client.includes('"current","verified","postgres_persistent","active","oauth_ready","disabled"')); assert.ok(client.includes('"behind","unavailable"')); });
