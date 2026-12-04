@@ -120,6 +120,27 @@ test("Gemini normalizes malformed or repeated chat roles before sending history"
   assert.equal(result.at(-1).parts[0].text, "next");
 });
 
+test("Gemini location restriction is classified as hosting egress eligibility, not voice failure", async () => {
+  const previousFetch = global.fetch;
+  await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-key", GEMINI_MODEL: "gemini-test" }, async () => {
+    global.fetch = async () => new Response(JSON.stringify({
+      error: { code: 400, status: "FAILED_PRECONDITION", message: "User location is not supported for the API use." }
+    }), { status: 400 });
+    try {
+      await assert.rejects(
+        generateAssistantReply([{ role: "user", content: "Hey ULTRON" }]),
+        error => error.status === 503 &&
+          /outbound network location as unsupported/.test(error.message) &&
+          /hosting\/network eligibility issue/.test(error.message) &&
+          /not a microphone or voice-recognition problem/.test(error.message) &&
+          !/test-gemini-key/.test(error.message)
+      );
+    } finally {
+      global.fetch = previousFetch;
+    }
+  });
+});
+
 test("Gemini reports missing credentials without exposing secrets", async () => {
   await withEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: undefined }, async () => {
     await assert.rejects(generateAssistantReply([]), error => error.status === 503 && /GEMINI_API_KEY/.test(error.message));
