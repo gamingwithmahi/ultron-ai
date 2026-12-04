@@ -242,7 +242,20 @@ async function loadAudit(){
   const integrity=integrityData.integrity;
   $("audit-integrity").textContent=integrity.ok?"INTEGRITY CHECK PASSED · "+integrity.checked+" SEALED / "+integrity.totalEvents+" TOTAL · "+integrity.legacyEvents+" LEGACY · "+String(integrity.source||data.source||"local").toUpperCase():"INTEGRITY WARNING · "+integrity.failures.length+" ISSUE(S) DETECTED · "+String(integrity.source||data.source||"local").toUpperCase();
   $("audit-integrity").style.color=integrity.ok?"var(--green)":"var(--amber)";
-  $("audit-list").innerHTML=data.events.length?data.events.map(event=>'<article class="audit-row"><span class="audit-marker"></span><div><b>'+escapeHtml(event.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+'</b><p>'+escapeHtml(event.detail)+'</p><small>'+prettyTime(event.at)+'</small></div></article>').join(""):'<div class="empty-state">No audit events recorded yet.</div>';
+  $("audit-list").innerHTML=data.events.length?data.events.map(event=>{
+   const metadata=[
+    event.approvalId&&"APPROVAL "+String(event.approvalId).slice(0,12),
+    event.actorId&&"ACTOR "+String(event.actorId).slice(0,48),
+    event.capabilityId&&"CAPABILITY "+String(event.capabilityId).slice(0,48),
+    event.actionType&&"ACTION "+String(event.actionType).slice(0,48),
+    event.risk&&"RISK "+String(event.risk).toUpperCase(),
+    event.decision&&"DECISION "+String(event.decision).toUpperCase(),
+    event.outcome&&"OUTCOME "+String(event.outcome).toUpperCase(),
+    event.requestDigest&&"REQUEST "+String(event.requestDigest).slice(0,12),
+    event.actionDigest&&"ACTION HASH "+String(event.actionDigest).slice(0,12)
+   ].filter(Boolean);
+   return '<article class="audit-row"><span class="audit-marker"></span><div><b>'+escapeHtml(event.event.replaceAll("."," / ").replaceAll("_"," ").toUpperCase())+'</b><p>'+escapeHtml(event.detail)+'</p>'+(metadata.length?'<div class="audit-meta">'+metadata.map(value=>'<span>'+escapeHtml(value)+'</span>').join("")+'</div>':'')+'<small>'+prettyTime(event.at)+'</small></div></article>';
+  }).join(""):'<div class="empty-state">No audit events recorded yet.</div>';
  }catch(error){$("audit-integrity").textContent="INTEGRITY CHECK UNAVAILABLE · "+error.message;$("audit-list").innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>'}
 }
 $("diagnostics-refresh").addEventListener("click",()=>{loadDiagnostics();toast("SYSTEM HEALTH & SECURITY EVENTS REFRESHED")});
