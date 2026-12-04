@@ -18,7 +18,7 @@ test("SLA scan applies risk-based escalation and prunes a bounded batch of expir
  assert.match(slaSql,/INTERVAL '1 hour'/);
  assert.match(slaSql,/INTERVAL '4 hours'/);
  assert.match(slaSql,/INTERVAL '24 hours'/);
- assert.match(slaSql,/ON CONFLICT \\(approval_id,event_type,escalation_level\\) DO NOTHING/);
+ assert.ok(slaSql.includes("ON CONFLICT (approval_id,event_type,escalation_level) DO NOTHING"));
  const cleanupSql=statements[1];
  assert.match(cleanupSql,/expires_at<=NOW\(\)/);
  assert.match(cleanupSql,/ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED/);
