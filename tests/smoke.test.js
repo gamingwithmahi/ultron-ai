@@ -509,3 +509,12 @@ test("PostgreSQL data export is authenticated, privacy-gated, and uses the autho
  assert.ok(moduleSource.includes("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"));
  assert.ok(moduleSource.includes('restorable: false'));
 });
+
+test("proposal-only Coding Agent API is authenticated, CSRF protected, rate limited, and has no apply endpoint",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),repository=require("../lib/coding-proposal-repository"),policy=require("../lib/coding-agent-policy");
+ for(const route of ['app.get("/api/coding-agent/capabilities",auth','app.get("/api/coding-agent/proposals",auth','app.get("/api/coding-agent/proposals/:id",auth','app.post("/api/coding-agent/proposals",auth,checkCsrf,codingProposalLimiter'])assert.ok(server.includes(route));
+ assert.ok(server.includes("codingProposals:[]"));assert.ok(server.includes("codingAgentPolicy.validateCodingProposal")===false);
+ assert.equal(policy.getCodingAgentCapabilities().canWriteWorkspaceFiles,false);
+ assert.equal(typeof repository.getForOwner,"function");
+ assert.ok(!server.includes('app.post("/api/coding-agent/apply"'));
+});
