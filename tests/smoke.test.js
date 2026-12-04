@@ -491,3 +491,14 @@ test("Adaptive Agent Planning and private analytics remain proposal-only",()=>{
  const plan=planner.createAdaptivePlan({goal:"Send Gmail messages and transfer payment"});assert.equal(plan.executionEnabled,false);assert.equal(plan.safety.approvalUnlocksExecution,false);assert.ok(plan.steps.some(x=>x.id==="approval-gate"));
  assert.ok(server.includes('app.get("/api/agents/analytics",auth'));assert.ok(server.includes("payload->>'ownerSessionHash'=$1"));assert.ok(html.includes('id="agent-analytics-metrics"'));assert.ok(client.includes('api("/api/agents/analytics")'));
 });
+
+
+test("PostgreSQL data export is authenticated, privacy-gated, and uses the authoritative export module",()=>{
+ const fs=require("node:fs"),server=fs.readFileSync(require.resolve("../server.js"),"utf8"),moduleSource=fs.readFileSync(require.resolve("../lib/data-export.js"),"utf8");
+ assert.ok(server.includes('app.get("/api/export",auth'));
+ assert.ok(server.includes("dataExport.createPostgresExport(pool,store,exportedAt)"));
+ assert.ok(server.includes("dataExport.createLocalExport(store,exportedAt)"));
+ assert.ok(server.includes("dataExportEnabled"));
+ assert.ok(moduleSource.includes("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"));
+ assert.ok(moduleSource.includes('restorable: false'));
+});
