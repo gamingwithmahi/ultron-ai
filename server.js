@@ -18,6 +18,7 @@ const {buildConfigurationReport}=require("./lib/configuration");
 const approvalPolicy=require("./lib/approval-policy");
 const approvalRepository=require("./lib/approval-repository");
 const externalActionExecutor=require("./lib/external-action-executor");
+const directMessageCommand=require("./lib/direct-message-command");
 const whatsappCloud=require("./lib/whatsapp-cloud");
 const whatsappOptIns=require("./lib/whatsapp-optin-repository");
 const auditRepository=require("./lib/audit-repository");
@@ -280,7 +281,7 @@ app.get("/api/integrations/google/gmail-send/verify",auth,googleOAuthLimiter,asy
   const verified=response.ok&&granted.includes(googleOAuth.SCOPES.gmail_send[0])&&(!info.email||info.email===connection.rows[0].email);
   if(!verified)return r.status(403).json({ok:false,verified:false,code:"GMAIL_SEND_CREDENTIAL_REJECTED"});
   if(token.encrypted!==connection.rows[0].encrypted_tokens)await pool.query("UPDATE ultron_google_connections SET encrypted_tokens=$2,updated_at=NOW() WHERE service='gmail_send'",[token.encrypted]);
-  return r.json({ok:true,verified:true,service:"gmail_send",email:connection.rows[0].email,scope:"gmail.send",sendExecutionEnabled:false,approvalRequired:true});
+  return r.json({ok:true,verified:true,service:"gmail_send",email:connection.rows[0].email,scope:"gmail.send",sendExecutionEnabled:true,approvalRequired:false,authorizationMode:"explicit_operator_command"});
  }catch(error){
   console.error("Gmail Send credential verification failed:",{errorName:String(error&&error.name||"Error").slice(0,60),errorCode:String(error&&error.code||"").slice(0,40)});
   return r.status(503).json({ok:false,verified:false,code:"GMAIL_SEND_VERIFICATION_FAILED"});
@@ -597,6 +598,35 @@ app.get("/api/integrations/whatsapp/verify",auth,googleOAuthLimiter,async(_q,r)=
  r.set("Cache-Control","no-store");
  if(!result.ok)return r.status(result.code==="WHATSAPP_CREDENTIALS_MISSING"?503:502).json(result);
  return r.json(result);
+});
+
+app.post("/api/communications/send",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
+ if(!pool)return r.status(503).json({ok:false,code:"DURABLE_MESSAGE_STORE_REQUIRED"});
+ const operatorId=String(store.admin&&store.admin.username||"");
+ const body=q.body||{};
+ if(body.channel==="gmail"&&!privacyPolicy.normalizePrivacySettings(store.privacySettings).googleWorkspaceSendAccessEnabled)return r.status(403).json({ok:false,code:"PRIVACY_ACCESS_DISABLED"});
+ let recipientOptInEvidence=null;
+ if(body.channel==="whatsapp"){
+  try{
+   const message=whatsappCloud.validateTextMessage({to:body.to,body:body.body});
+   recipientOptInEvidence=await whatsappOptIns.findActiveOptIn(pool,{ownerId:operatorId,sessionId:q.sessionId,recipient:message.to});
+  }catch{return r.status(400).json({ok:false,code:"WHATSAPP_MESSAGE_INVALID"});}
+  if(!recipientOptInEvidence)return r.status(403).json({ok:false,code:"WHATSAPP_RECIPIENT_OPT_IN_REQUIRED"});
+ }
+ const result=await directMessageCommand.sendDirectOperatorMessage({
+  pool,input:body,idempotencyKey:q.get("Idempotency-Key"),operatorId,sessionId:q.sessionId,
+  getGmailAccessToken:()=>googleAccessToken("gmail_send"),
+  whatsappCredentials:whatsappCloud.config(),recipientOptInEvidence
+ });
+ if(result.ok){
+  audit("communication.direct_send_succeeded","Direct "+result.channel+" message sent after an explicit operator command; provider message reference "+String(result.providerMessageId||"").slice(0,80));
+  await persist();
+ }else if(result.outcome==="uncertain"){
+  audit("communication.direct_send_uncertain","Direct "+String(body.channel||"unknown")+" send result is uncertain; automatic retry is prohibited.");
+  await persist();
+ }
+ r.set("Cache-Control","no-store");
+ return r.status(result.status||200).json(result);
 });
 
 app.post("/api/approvals/:id/execute",auth,checkCsrf,googleOAuthLimiter,async(q,r)=>{
