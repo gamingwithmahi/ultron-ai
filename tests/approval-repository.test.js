@@ -329,3 +329,58 @@ test("one-time external action claim fails closed when approval expiry is missin
  assert.match(result.error,/authorization window has expired/i);
  assert.equal(claimInsertCalled,false);
 });
+
+test("concurrent one-time claims serialize and only one caller can consume an approval",async()=>{
+ const now=new Date("2026-12-04T02:00:00.000Z");
+ const session="concurrent-session";
+ const item=policy.createApprovalRecord({title:"Concurrent claim",details:"Verify that concurrent claims cannot consume an approval twice.",actionType:"send_message",risk:"high",capabilityId:"gmail.send",target:"person@example.com",actionPayload:{to:"person@example.com",subject:"Approved",body:"Exact body"}},now,"operator",session).value;
+ policy.reviewApproval(item,"approved",now,"operator","operator",session);
+ const digest=repository.externalActionDigest(item);
+ let row=structuredClone(item),revision=1,claimConsumed=false,lockHeld=false,lockWaiters=[];
+ let claimsInserted=0;
+ async function acquire(){
+  if(!lockHeld){lockHeld=true;return;}
+  await new Promise(resolve=>lockWaiters.push(resolve));
+  lockHeld=true;
+ }
+ function release(){
+  lockHeld=false;
+  const next=lockWaiters.shift();
+  if(next)next();
+ }
+ const pool={connect:async()=>{
+  let hasLock=false;
+  return{
+   query:async(sql,params)=>{
+    if(sql==="BEGIN")return{rowCount:0,rows:[]};
+    if(sql==="COMMIT"||sql==="ROLLBACK"){if(hasLock){hasLock=false;release()}return{rowCount:0,rows:[]}};
+    if(sql.includes("SELECT payload,revision FROM ultron_approvals")&&sql.includes("FOR UPDATE")){
+     await acquire();hasLock=true;
+     return{rowCount:1,rows:[{payload:structuredClone(row),revision}]};
+    }
+    if(sql.includes("INSERT INTO ultron_external_action_claims")){
+     claimsInserted++;
+     if(claimConsumed)return{rowCount:0,rows:[]};
+     claimConsumed=true;return{rowCount:1,rows:[{approval_id:item.id}]};
+    }
+    if(sql.includes("UPDATE ultron_approvals SET payload=")){
+     row=JSON.parse(params[1]);revision++;
+     return{rowCount:1,rows:[{revision}]};
+    }
+    if(sql==="SELECT pg_advisory_xact_lock($1)")return{rowCount:1,rows:[]};
+    if(sql.includes("SELECT payload FROM ultron_audit"))return{rowCount:0,rows:[]};
+    if(sql.includes("INSERT INTO ultron_audit"))return{rowCount:1,rows:[]};
+    throw new Error("Unexpected SQL in concurrency harness: "+sql);
+   },
+   release(){}
+  };
+ }};
+ const attempt=()=>repository.claimApprovedAction(pool,{id:item.id,operatorId:"operator",sessionId:session,capabilityId:"gmail.send",actionDigest:digest,now});
+ const results=await Promise.all([attempt(),attempt()]);
+ assert.equal(results.filter(result=>result.ok).length,1);
+ assert.equal(results.filter(result=>!result.ok&&result.status===409).length,1);
+ assert.equal(claimsInserted,1);
+ assert.equal(row.executionStatus,"claimed");
+ assert.equal(row.executionEnabled,false);
+ assert.equal(revision,2);
+});
